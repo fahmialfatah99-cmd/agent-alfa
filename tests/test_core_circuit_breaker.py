@@ -35,8 +35,11 @@ class TestParseRetryDelay:
         assert cb.parse_retry_delay('retryDelay: "12.5s"') == 12.5
 
     def test_human_format_hms(self):
-        # 17h21m54s = 62514 detik
-        assert cb.parse_retry_delay("Quota exhausted. Please retry in 17h21m54s") == 62514.0
+        # 17h21m54s = 62514 detik > MAX_COOLDOWN => dipotong ke plafon.
+        assert (
+            cb.parse_retry_delay("Quota exhausted. Please retry in 17h21m54s")
+            == cb.MAX_COOLDOWN_SECONDS
+        )
 
     def test_human_format_case_insensitive(self):
         assert cb.parse_retry_delay("please RETRY IN 1h0m0s") == 3600.0
