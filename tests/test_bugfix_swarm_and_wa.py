@@ -439,3 +439,32 @@ def test_format_swarm_result_when_cancelled():
 
 
 
+
+
+@pytest.mark.asyncio
+async def test_wa_digest_summary_tidak_menyimpan_riwayat(monkeypatch):
+    """Prompt internal [RINGKASAN WA] tidak boleh masuk chat_history."""
+    from alfa.bot import wa_digest
+
+    captured = {}
+
+    async def fake_turn(**kwargs):
+        captured.update(kwargs)
+        return "ringkasan cerdas"
+
+    monkeypatch.setattr("alfa.bot.turn_executor.run_agent_turn", fake_turn)
+    monkeypatch.setattr("alfa.bot.config.ALLOWED_USER_IDS", [123])
+    out = await wa_digest.summarize_records(
+        [
+            {
+                "format_name": "Laporan",
+                "timestamp": "20/10/2026, 08.00.00",
+                "sender": "Budi",
+                "group": "Grup",
+                "body": "pekerjaan selesai",
+            }
+        ]
+    )
+    assert out == "ringkasan cerdas"
+    assert captured["persist_history"] is False
+    assert captured["user_prompt"].startswith("[RINGKASAN WA]")

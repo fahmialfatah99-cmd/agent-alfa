@@ -352,3 +352,194 @@ def test_coding_worktree_routes_registered():
     assert "/api/coding/worktrees" in paths
     assert "/api/coding/worktrees/{task_name}/merge" in paths
     assert "/api/coding/worktrees/{task_name}/rollback" in paths
+
+
+# ── 2e. Provider fallback tidak menyimpan warning ────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_openai_compat_turn_meminta_raw_errors_dan_menyaring_warning(
+    monkeypatch, isolated_db
+):
+    from alfa.bot.pipeline import provider_adapter as pa
+
+    seen = {}
+
+    class FakeMB:
+        async def run_openai_agentic_turn(self, **kwargs):
+            seen.update(kwargs)
+            return "⚠️ **Rate Limit Terlampaui (CUSTOM HTTP 429).**"
+
+    class FakeDB:
+        def __init__(self):
+            self.saved = []
+
+        async def save_chat_message(self, user_id, role, content):
+            self.saved.append((role, content))
+
+    db = FakeDB()
+    reply = await pa.openai_compat_turn(
+        mb=FakeMB(),
+        brain={
+            "provider": "custom",
+            "api_key": "dummy",
+            "model": "m",
+            "base_url": "http://x/v1",
+            "key_id": 1,
+            "label": "custom-test",
+        },
+        preferred_model="m",
+        system_instruction="sys",
+        user_prompt="hai",
+        multimodal_parts=None,
+        history_msgs=[],
+        history_rows=[],
+        approval_gate=lambda *a, **k: None,
+        streamer=None,
+        meeting_intent=False,
+        meetings_before=0,
+        db=db,
+        user_id=1,
+        display_user_text="hai",
+    )
+    assert reply == ""
+    assert seen["raw_errors"] is True
+    assert db.saved == []
+
+
+@pytest.mark.asyncio
+async def test_try_alt_provider_keys_melewati_warning(monkeypatch, isolated_db):
+    from alfa.bot.pipeline import provider_adapter as pa
+
+    class FakeMB:
+        async def run_openai_agentic_turn(self, **kwargs):
+            assert kwargs["raw_errors"] is True
+            return "⚠️ **Model `m` tidak ditemukan di gateway CUSTOM (HTTP 404).**"
+
+    class FakeDB:
+        def __init__(self):
+            self.saved = []
+
+        async def save_chat_message(self, user_id, role, content):
+            self.saved.append((role, content))
+
+        def list_active_keys_sync(self, **_kwargs):
+            return [
+                {
+                    "id": 9,
+                    "name": "custom-test",
+                    "provider": "custom",
+                    "api_key": "dummy",
+                    "base_url": "http://x/v1",
+                    "default_model": "m",
+                }
+            ]
+
+    db = FakeDB()
+    out = await pa.try_alt_provider_keys(
+        db=db,
+        mb=FakeMB(),
+        system_instruction="sys",
+        user_prompt="hai",
+        history_msgs=[],
+        user_id=1,
+        approval_gate=lambda *a, **k: None,
+    )
+    assert out is None
+    assert db.saved == []
+
+
+# ── 2f. Model Gemini tidak memakai nama model gateway lain ───────────────────
+
+
+def test_main_brain_gemini_model_abaikan_override_non_gemini(monkeypatch):
+    from alfa.bot import config
+
+    monkeypatch.setattr(config.database, "get_main_brain_model", lambda: "alfa-main")
+    monkeypatch.setattr(config.database, "get_main_brain_key_id", lambda: 252)
+    monkeypatch.setattr(
+        config.database,
+        "get_api_key_by_id_sync",
+        lambda _kid: {"provider": "9router"},
+    )
+    monkeypatch.setattr(
+        config.database,
+        "get_active_api_key_sync",
+        lambda _provider: {"default_model": "gemini-3.1-flash-lite-preview"},
+    )
+    assert config._main_brain_gemini_model() == "gemini-3.1-flash-lite-preview"
+
+
+def test_main_brain_gemini_model_hormati_override_gemini(monkeypatch):
+    from alfa.bot import config
+
+    monkeypatch.setattr(
+        config.database, "get_main_brain_model", lambda: "gemini-3.8-flash"
+    )
+    monkeypatch.setattr(config.database, "get_main_brain_key_id", lambda: 254)
+    monkeypatch.setattr(
+        config.database,
+        "get_api_key_by_id_sync",
+        lambda _kid: {"provider": "gemini"},
+    )
+    assert config._main_brain_gemini_model() == "gemini-3.8-flash"
+
+
+def test_looks_like_gemini_model():
+    from alfa.bot.config import _looks_like_gemini_model
+
+    assert _looks_like_gemini_model("gemini-3.8-flash")
+    assert _looks_like_gemini_model("models/gemini-3.8-flash")
+    assert not _looks_like_gemini_model("alfa-main")
+    assert not _looks_like_gemini_model("antigravity")
+
+
+@pytest.mark.asyncio
+async def test_openai_compat_turn_persist_history_false_tidak_menyimpan(
+    monkeypatch, isolated_db
+):
+    from alfa.bot.pipeline import provider_adapter as pa
+    from alfa.core.runtime_ctx import reset_persist_history, set_persist_history
+
+    class FakeMB:
+        async def run_openai_agentic_turn(self, **_kwargs):
+            return "jawaban nyata"
+
+    class FakeDB:
+        def __init__(self):
+            self.saved = []
+
+        async def save_chat_message(self, user_id, role, content):
+            self.saved.append((role, content))
+
+    db = FakeDB()
+    token = set_persist_history(False)
+    try:
+        reply = await pa.openai_compat_turn(
+            mb=FakeMB(),
+            brain={
+                "provider": "custom",
+                "api_key": "dummy",
+                "model": "m",
+                "base_url": "http://x/v1",
+                "key_id": 1,
+                "label": "custom-test",
+            },
+            preferred_model="m",
+            system_instruction="sys",
+            user_prompt="hai",
+            multimodal_parts=None,
+            history_msgs=[],
+            history_rows=[],
+            approval_gate=lambda *a, **k: None,
+            streamer=None,
+            meeting_intent=False,
+            meetings_before=0,
+            db=db,
+            user_id=1,
+            display_user_text="hai",
+        )
+    finally:
+        reset_persist_history(token)
+    assert reply == "jawaban nyata"
+    assert db.saved == []

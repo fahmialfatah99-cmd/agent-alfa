@@ -187,6 +187,8 @@ async def run_openai_agentic_turn(
         allowed, reason = check_rate_limit(user_id=_uid, provider=provider)
         if not allowed:
             logger.warning(f"[RateLimit] {provider} {model}: {reason}")
+            if raw_errors:
+                return None  # pemanggil fallback: jangan kirim warning ke chat
             return (
                 f"⏳ *Kuota harian tercapai.*\n\n"
                 f"Batas pemakaian untuk hari ini sudah habis ({reason}). "
@@ -410,7 +412,7 @@ async def run_openai_agentic_turn(
                         except _META_ERR as exc:
                             logger.debug("Kegagalan tak terduga di run_openai_agentic_turn: %s", exc)
                     if raw_errors:
-                        return None  # pemanggil swarm: teruskan ke fallback provider
+                        return None  # pemanggil fallback: lanjut provider/model lain
                     if res.status_code == 402:
                         return (
                             f"⚠️ **Gagal memanggil `{model}` via {provider.upper()} (HTTP 402: Saldo / Credit Habis).**\n\n"
@@ -442,7 +444,9 @@ async def run_openai_agentic_turn(
 
                 if not tool_calls:
                     content = (msg.get("content") or "").strip()
-                    return content or "(provider tidak mengirim teks)"
+                    if not content:
+                        return None if raw_errors else "(provider tidak mengirim teks)"
+                    return content
 
                 # Ensure non-empty tool_call IDs for strict providers
                 for i_tc, tc in enumerate(tool_calls):
@@ -557,6 +561,7 @@ async def run_openai_agentic_turn_streaming(
     context: str = "telegram_chat",
     tools_schema: list[dict[str, Any]] | None = None,
     approval_gate=None,
+    raw_errors: bool = False,
 ):
     try:
         import httpx
@@ -575,6 +580,8 @@ async def run_openai_agentic_turn_streaming(
         allowed, reason = check_rate_limit(user_id=_uid, provider=provider)
         if not allowed:
             logger.warning(f"[RateLimit] {provider} {model}: {reason}")
+            if raw_errors:
+                return  # pemanggil fallback: jangan stream warning ke chat
             yield (
                 f"⏳ *Kuota harian tercapai.*\n\n"
                 f"Batas pemakaian untuk hari ini sudah habis ({reason}). "
@@ -866,16 +873,19 @@ async def run_openai_agentic_turn_streaming(
                             context,
                             tools_schema,
                             approval_gate,
+                            raw_errors=raw_errors,
                         )
                         if fallback_res:
                             yield fallback_res
                         return
+                    if raw_errors:
+                        return  # biarkan pemanggil fallback ke provider lain
                     yield f"\n\n[Koneksi streaming terputus: {stream_err}]"
                     return
 
                 # After stream finishes, check if we had tool calls
                 if not tool_calls_buffer:
-                    if not current_text.strip():
+                    if not current_text.strip() and not raw_errors:
                         yield "(provider tidak mengirim teks)"
                     return  # Done
 

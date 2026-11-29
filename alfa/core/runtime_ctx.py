@@ -32,6 +32,9 @@ current_executed_tool_calls_var: ContextVar[list[dict[str, str]] | None] = Conte
 current_turn_artifacts_var: ContextVar[list[str] | None] = ContextVar(
     "current_turn_artifacts", default=None
 )
+#: False untuk giliran internal (cron/digest) yang tidak boleh mengotori
+#: riwayat percakapan pengguna di ``chat_history``.
+persist_history_var: ContextVar[bool] = ContextVar("persist_history", default=True)
 
 
 def get_current_user_id() -> int:
@@ -49,6 +52,21 @@ def get_current_chat_id() -> int:
 def get_current_conversation_id() -> str:
     """Get active dashboard conversation/thread id ('' untuk kanal non-dashboard)."""
     return current_conversation_id_var.get() or ""
+
+
+def get_persist_history() -> bool:
+    """True bila giliran ini boleh menyimpan pesan ke ``chat_history``."""
+    return bool(persist_history_var.get())
+
+
+def set_persist_history(value: bool) -> Any:
+    """Set flag penyimpanan riwayat; return token untuk ``reset``."""
+    return persist_history_var.set(bool(value))
+
+
+def reset_persist_history(token: Any) -> None:
+    """Kembalikan flag penyimpanan riwayat ke nilai sebelumnya."""
+    persist_history_var.reset(token)
 
 
 def set_tool_event_callback(callback: Any) -> Any:

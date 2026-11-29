@@ -770,3 +770,46 @@ class TestWrapperMetrics:
 
 if __name__ == "__main__":  # pragma: no cover
     pytest.main([__file__])
+
+
+class TestGeminiFallbackModelSelection:
+    async def test_nama_model_gateway_tidak_dipakai_untuk_gemini(
+        self, env, monkeypatch
+    ):
+        env.brain.provider = "openrouter"
+        monkeypatch.setattr(te, "_openai_compat_turn", AsyncMock(return_value=""))
+        monkeypatch.setattr(
+            te, "_main_brain_gemini_model", lambda: "gemini-3.1-flash-lite-preview"
+        )
+        seen = {}
+
+        def route(**kwargs):
+            seen.update(kwargs)
+            return ["gemini-test"]
+
+        monkeypatch.setattr(
+            "alfa.core.brain.model_router.route_candidate_models", route
+        )
+        reply = await te._run_agent_turn_impl(42, "halo", chat_id=99)
+        assert reply == "jawaban model"
+        assert seen["base_model"] == "gemini-3.1-flash-lite-preview"
+        assert seen["override_model"] is None
+        assert "alfa-main" not in seen.values()
+
+
+class TestPersistHistoryFlag:
+    async def test_wrapper_meneruskan_flag_ke_impl(self, monkeypatch):
+        from alfa.core.runtime_ctx import get_persist_history
+
+        seen = []
+
+        async def fake_impl(*_a, **_k):
+            seen.append(get_persist_history())
+            return "jawaban"
+
+        monkeypatch.setattr(te, "_run_agent_turn_impl", fake_impl)
+        monkeypatch.setattr("alfa.core.metrics.note_turn_started", lambda: None)
+        monkeypatch.setattr("alfa.core.metrics.note_turn_finished", lambda **_k: None)
+        await te.run_agent_turn(42, "halo", persist_history=False)
+        assert seen == [False]
+        assert get_persist_history() is True

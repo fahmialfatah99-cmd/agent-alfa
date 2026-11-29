@@ -486,3 +486,74 @@ class TestCircuitBreakerAndAntiLoop:
         assert res is not None
         assert "wrap-up final summary" in res
 
+
+
+class TestRawErrorsFallback:
+    """Warning provider tidak boleh dianggap jawaban sukses."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", [402, 404, 429])
+    async def test_status_error_dengan_raw_errors_kembalikan_none(
+        self, fake_httpx, status
+    ):
+        from alfa.core.brain.agentic import run_openai_agentic_turn
+
+        fake_httpx.responses = [_FakeResponse(status, text="provider error")]
+        out = await run_openai_agentic_turn(
+            provider="openai",
+            base_url="http://x/v1",
+            api_key="k",
+            model="m",
+            system_instruction="s",
+            user_text="hi",
+            raw_errors=True,
+        )
+        assert out is None
+
+    @pytest.mark.asyncio
+    async def test_kuota_harian_dengan_raw_errors_kembalikan_none(
+        self, fake_httpx, monkeypatch
+    ):
+        import alfa.core.rate_limiter as rl
+
+        monkeypatch.setattr(
+            rl, "check_rate_limit", lambda **_kw: (False, "limit harian")
+        )
+        from alfa.core.brain.agentic import run_openai_agentic_turn
+
+        out = await run_openai_agentic_turn(
+            provider="openai",
+            base_url="http://x/v1",
+            api_key="k",
+            model="m",
+            system_instruction="s",
+            user_text="hi",
+            raw_errors=True,
+        )
+        assert out is None
+        assert fake_httpx.calls == []
+
+    @pytest.mark.asyncio
+    async def test_streaming_kuota_raw_errors_tidak_menghasilkan_teks(
+        self, fake_httpx, monkeypatch
+    ):
+        import alfa.core.rate_limiter as rl
+
+        monkeypatch.setattr(
+            rl, "check_rate_limit", lambda **_kw: (False, "limit harian")
+        )
+        from alfa.core.brain import agentic as ag
+
+        chunks = [
+            chunk
+            async for chunk in ag.run_openai_agentic_turn_streaming(
+                provider="openai",
+                base_url="http://x/v1",
+                api_key="k",
+                model="m",
+                system_instruction="s",
+                user_text="hi",
+                raw_errors=True,
+            )
+        ]
+        assert chunks == []

@@ -12,6 +12,7 @@ from alfa.bot.config import (
 )
 from alfa.bot.helpers import _meetings_count
 from alfa.core.perm.gate import gate_is_interactive
+from alfa.core.runtime_ctx import get_persist_history
 
 logger = logging.getLogger("ProviderAdapter")
 
@@ -19,6 +20,26 @@ logger = logging.getLogger("ProviderAdapter")
 def _is_anthropic(provider: str | None) -> bool:
     """True untuk provider yang memakai Messages API native (bukan OpenAI)."""
     return (provider or "").strip().lower() in {"anthropic", "claude"}
+
+
+#: Teks yang dikembalikan brain saat provider gagal (bukan jawaban model).
+_PROVIDER_ERROR_MARKERS = (
+    "gagal memanggil `",
+    "tidak ditemukan di gateway",
+    "rate limit terlampaui",
+    "semua otak ai gagal",
+    "kuota harian tercapai",
+    "api key belum tersedia",
+    "terjadi kesalahan saat memproses permintaan",
+)
+
+
+def _is_provider_error_reply(text: str | None) -> bool:
+    """True bila teks adalah pesan kegagalan provider, bukan jawaban model."""
+    low = (text or "").strip().lower()
+    if not low:
+        return False
+    return any(marker in low for marker in _PROVIDER_ERROR_MARKERS)
 
 
 async def _anthropic_turn(
@@ -139,6 +160,7 @@ async def openai_compat_turn(
                     key_id=brain["key_id"],
                     key_label=brain["label"],
                     approval_gate=approval_gate,
+                    raw_errors=True,
                 ):
                     streamed_text += chunk
                     await streamer.push_chunk(chunk)
@@ -158,10 +180,17 @@ async def openai_compat_turn(
             key_id=brain["key_id"],
             key_label=brain["label"],
             approval_gate=approval_gate,
+            raw_errors=True,
         )
         return str(result or "")
 
     reply_text = await _invoke(compat_text)
+    if _is_provider_error_reply(reply_text):
+        logger.warning(
+            "[ProviderAdapter] provider mengembalikan pesan error, bukan jawaban "
+            "-> tidak dikirim/disimpan; lanjut fallback."
+        )
+        return ""
 
     new_meetings = _meetings_count() - meetings_before
     if meeting_intent and new_meetings == 0 and reply_text:
@@ -179,17 +208,18 @@ async def openai_compat_turn(
         from alfa.bot.helpers import clean_telegram_markdown as _clean
 
         reply_text = _clean(str(reply_text))
-        await db.save_chat_message(user_id, "model", reply_text)
-        try:
-            from alfa.memory import reflection as memory_reflection
+        if get_persist_history():
+            await db.save_chat_message(user_id, "model", reply_text)
+            try:
+                from alfa.memory import reflection as memory_reflection
 
-            refl_history = list(history_rows) + [
-                {"role": "user", "content": display_user_text},
-                {"role": "model", "content": reply_text},
-            ]
-            memory_reflection.maybe_schedule_reflection(user_id, refl_history)
-        except (ImportError, RuntimeError, AttributeError, TypeError) as refl_err:
-            logger.debug(f"reflection scheduling(error): {refl_err}")
+                refl_history = list(history_rows) + [
+                    {"role": "user", "content": display_user_text},
+                    {"role": "model", "content": reply_text},
+                ]
+                memory_reflection.maybe_schedule_reflection(user_id, refl_history)
+            except (ImportError, RuntimeError, AttributeError, TypeError) as refl_err:
+                logger.debug(f"reflection scheduling(error): {refl_err}")
         return str(reply_text)
     logger.warning(
         f"[MainBrain:{brain['provider']}] gagal total -> fallback rantai Gemini"
@@ -266,7 +296,14 @@ async def try_alt_provider_keys(
                     key_label=key.get("name", f"{prov}-fallback"),
                     context="telegram_chat:fallback",
                     approval_gate=approval_gate,
+                    raw_errors=True,
                 )
+            if _is_provider_error_reply(reply_text):
+                logger.warning(
+                    f"[Fallback] {prov} mengembalikan pesan error, "
+                    "lanjut kunci berikutnya."
+                )
+                continue
             if reply_text:
                 logger.info(
                     f"[Fallback] sukses via {prov}/{key.get('default_model')}"
@@ -274,7 +311,8 @@ async def try_alt_provider_keys(
                 from alfa.bot.helpers import clean_telegram_markdown as _clean3
 
                 reply_text = _clean3(str(reply_text))
-                await db.save_chat_message(user_id, "model", reply_text)
+                if get_persist_history():
+                    await db.save_chat_message(user_id, "model", reply_text)
                 return str(reply_text)
         except _PROVIDER_ERR as fe:
             logger.warning(f"[Fallback] {prov} gagal juga: {fe}")

@@ -854,3 +854,88 @@ def test_ecosystem_watchdog_alarm_on_logout(monkeypatch, _home):
     _stop_after(monkeypatch, pa, calls=2, on_sleep=on_sleep)
     _run(pa.proactive_ecosystem_watchdog_loop(app))
     assert any("ALARM: WhatsApp" in text for _, text in sent)
+
+
+def test_cron_watchdog_tidak_mengirim_warning_provider(monkeypatch):
+    pa._cron_retry_counts.clear()
+    _patch_cron(
+        monkeypatch,
+        [_cron_job()],
+        run_result="⚠️ **Rate Limit Terlampaui (CUSTOM HTTP 429).**",
+    )
+    updates = []
+
+    async def update(job_id, interval):
+        updates.append((job_id, interval))
+
+    monkeypatch.setattr(pa.database, "update_cron_job_after_run", update)
+    sent = []
+
+    async def send(app, chat_id, text):
+        sent.append((chat_id, text))
+
+    monkeypatch.setattr(pa, "safe_send_message", send)
+    _stop_after(monkeypatch, pa)
+    _run(pa.proactive_cron_watchdog_loop(_app()))
+
+    assert sent == []
+    assert (5, 5) in updates
+
+
+def test_cron_watchdog_menjadwalkan_retry_saat_turn_error(monkeypatch):
+    pa._cron_retry_counts.clear()
+    _patch_cron(monkeypatch, [_cron_job()], run_error=RuntimeError("llm mati"))
+    updates = []
+
+    async def update(job_id, interval):
+        updates.append((job_id, interval))
+
+    monkeypatch.setattr(pa.database, "update_cron_job_after_run", update)
+    _stop_after(monkeypatch, pa)
+    _run(pa.proactive_cron_watchdog_loop(_app()))
+
+    assert (5, 5) in updates
+
+
+def test_wa_digest_melewati_percobaan_yang_masih_cooldown(monkeypatch):
+    from alfa.bot import wa_digest
+
+    now_hhmm = datetime.now().strftime("%H:%M")
+    stored = {
+        "wa_digest_last_attempt": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    }
+    called = []
+
+    async def send(app, chat_id):
+        called.append(chat_id)
+        return True
+
+    monkeypatch.setattr(wa_digest, "digest_enabled", lambda: True)
+    monkeypatch.setattr(wa_digest, "digest_hours", lambda: [now_hhmm])
+    monkeypatch.setattr(
+        wa_digest, "_setting", lambda key, default="": stored.get(key, default)
+    )
+    monkeypatch.setattr(
+        wa_digest, "_set_setting", lambda key, value: stored.update({key: value})
+    )
+    monkeypatch.setattr(wa_digest, "send_digest", send)
+    _stop_after(monkeypatch, pa)
+    _run(pa.proactive_wa_digest_loop(_app()))
+
+    assert called == []
+    assert "wa_digest_last_date" not in stored
+
+
+def test_cron_retry_habis_kembali_ke_interval_normal(monkeypatch):
+    pa._cron_retry_counts.clear()
+    pa._cron_retry_counts[5] = len(pa._CRON_RETRY_DELAYS_MIN)
+    updates = []
+
+    async def update(job_id, interval):
+        updates.append((job_id, interval))
+
+    monkeypatch.setattr(pa.database, "update_cron_job_after_run", update)
+    asyncio.run(pa._schedule_cron_retry(5, "Laporan", 30))
+
+    assert updates == [(5, 30)]
+    assert 5 not in pa._cron_retry_counts

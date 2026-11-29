@@ -15,6 +15,8 @@ from weakref import WeakKeyDictionary
 
 from alfa.bot.config import (
     MEETING_INTENT_KEYWORDS,
+    _looks_like_gemini_model,
+    _main_brain_gemini_model,
     resolve_main_gemini,
 )
 from alfa.bot.helpers import (
@@ -59,7 +61,10 @@ from alfa.core.runtime_ctx import (
     ensure_turn_id,
     get_current_executed_tool_calls,
     get_current_turn_id,
+    get_persist_history,
+    reset_persist_history,
     reset_turn_context,
+    set_persist_history,
 )
 from alfa.tools import (
     current_chat_id_var,
@@ -255,8 +260,11 @@ async def _run_agent_turn_impl(
                 fast_res = try_execute_fast_path(user_prompt, clean_paths)
                 if fast_res and fast_res.get("status") == "success" and fast_res.get("reply"):
                     reply_text = fast_res["reply"]
-                    await _db.save_chat_message(user_id, "user", display_user_text)
-                    await _db.save_chat_message(user_id, "model", reply_text)
+                    if get_persist_history():
+                        await _db.save_chat_message(
+                            user_id, "user", display_user_text
+                        )
+                        await _db.save_chat_message(user_id, "model", reply_text)
                     logger.info(
                         f"[FastPath:TurnExecutor] Handled {fast_res.get('tool_name')} in {fast_res.get('execution_time_ms', 0)}ms"
                     )
@@ -324,9 +332,10 @@ async def _run_agent_turn_impl(
 
     contents.append(types.Content(role="user", parts=current_parts))
 
-    # 4. Save user turn to database
+    # 4. Save user turn to database (kecuali giliran internal cron/digest)
     display_user_text = user_prompt or "[Lampiran Media]"
-    await _db.save_chat_message(user_id, "user", display_user_text)
+    if get_persist_history():
+        await _db.save_chat_message(user_id, "user", display_user_text)
 
     # 5. Fetch all long-term memories & knowledge graph for instant recall
     user_memories = await _db.get_all_memories(user_id)
@@ -364,7 +373,27 @@ async def _run_agent_turn_impl(
         route_candidate_models,
     )
 
-    brain_model_override = _db.get_main_brain_model() if hasattr(_db, "get_main_brain_model") else None
+    brain_model_override = (
+        _db.get_main_brain_model()
+        if hasattr(_db, "get_main_brain_model")
+        and (brain.get("provider") or "").lower() == "gemini"
+        else None
+    )
+    # Jangan pernah mengirim nama model gateway non-Gemini (mis. ``alfa-main``
+    # dari 9router) ke endpoint Gemini; itu pasti 404.
+    gemini_base_model = (
+        current_active_model
+        if _looks_like_gemini_model(current_active_model)
+        else _main_brain_gemini_model()
+    )
+    gemini_override = next(
+        (
+            cand
+            for cand in (override_model, brain_model_override)
+            if cand and _looks_like_gemini_model(cand)
+        ),
+        None,
+    )
     _required_caps = required_capabilities(
         user_prompt or "", has_images=bool(multimodal_parts)
     )
@@ -372,9 +401,9 @@ async def _run_agent_turn_impl(
         _required_caps.add("streaming")
     models_to_try = route_candidate_models(
         user_prompt=user_prompt or "",
-        base_model=current_active_model,
+        base_model=gemini_base_model,
         fallback_chain=fallback_chain,
-        override_model=override_model or brain_model_override,
+        override_model=gemini_override,
         required_capabilities=_required_caps,
     )
 
@@ -704,7 +733,8 @@ async def _run_agent_turn_impl(
             from alfa.bot.helpers import clean_telegram_markdown as _clean2
 
             reply_text = _clean2(str(reply_text))
-            await _db.save_chat_message(user_id, "model", reply_text)
+            if get_persist_history():
+                await _db.save_chat_message(user_id, "model", reply_text)
             return str(reply_text)
 
         except _TE_DB_ERR as e:
@@ -741,7 +771,8 @@ async def _run_agent_turn_impl(
     logger.error(f"All candidate models failed: {last_error}", exc_info=True)
     err_reply = f"❌ Terjadi kesalahan saat memproses permintaan:\n`{str(last_error)}`"
     try:
-        await _db.save_chat_message(user_id, "model", err_reply)
+        if get_persist_history():
+            await _db.save_chat_message(user_id, "model", err_reply)
     except (sqlite3.Error, OSError, TypeError, ValueError):
         pass
     return err_reply
@@ -779,6 +810,7 @@ async def run_agent_turn(
     override_key_id: int | None = None,
     streamer: TelegramStreamer | None = None,
     approval_gate: Any = None,
+    persist_history: bool = True,
 ) -> str:
     """Jalankan satu giliran agent (dokumen lengkap di `_run_agent_turn_impl`).
 
@@ -786,6 +818,9 @@ async def run_agent_turn(
     - serialisasi per-chat (mencegah dua giliran tumpang tindih),
     - telemetri turn (mulai/selesai/gagal) via ``/api/metrics``,
     - verifikasi klaim artefak sebelum balasan dikembalikan.
+
+    ``persist_history=False`` dipakai tugas internal (cron/digest) agar prompt
+    dan hasilnya tidak mengotori percakapan pengguna di ``chat_history``.
     """
     from alfa.core.metrics import note_turn_finished, note_turn_started
 
@@ -804,6 +839,7 @@ async def run_agent_turn(
         )
         durable_status = "failed"
         durable_error = ""
+        persist_token = set_persist_history(persist_history)
         try:
             try:
                 result = await _run_agent_turn_impl(
@@ -849,6 +885,7 @@ async def run_agent_turn(
             durable_status = "completed"
             return result
         finally:
+            reset_persist_history(persist_token)
             _durable_finish_turn(turn_id, durable_status, durable_error)
 
 

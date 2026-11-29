@@ -41,6 +41,77 @@ _PROACTIVE_ERR = (
     psutil.Error,
 )
 
+#: Jeda retry cron (menit) saat hasil turn berupa warning/error provider.
+_CRON_RETRY_DELAYS_MIN = (5, 15)
+_cron_retry_counts: dict[int, int] = {}
+
+#: Penanda teks kegagalan provider yang TIDAK boleh dikirim ke chat.
+_TURN_FAILURE_MARKERS = (
+    "gagal memanggil `",
+    "tidak ditemukan di gateway",
+    "rate limit terlampaui",
+    "semua otak ai gagal",
+    "kuota harian tercapai",
+    "api key belum tersedia",
+    "terjadi kesalahan saat memproses permintaan",
+)
+
+
+def _is_failed_turn_result(text: str) -> bool:
+    """True bila hasil turn adalah pesan gagal provider, bukan laporan nyata."""
+    body = (text or "").strip()
+    if not body:
+        return True
+    low = body.lower()
+    return any(marker in low for marker in _TURN_FAILURE_MARKERS)
+
+
+async def _schedule_cron_retry(
+    job_id: int, title: str, interval_minutes: int
+) -> None:
+    """Jadwalkan retry singkat untuk cron yang hasilnya warning/error."""
+    attempt = _cron_retry_counts.get(job_id, 0)
+    if attempt >= len(_CRON_RETRY_DELAYS_MIN):
+        _cron_retry_counts.pop(job_id, None)
+        try:
+            await database.update_cron_job_after_run(
+                job_id, max(1, int(interval_minutes))
+            )
+        except _PROACTIVE_ERR as exc:
+            logger.debug(f"Cron jadwal normal #{job_id} gagal diset: {exc}")
+        logger.error(
+            f"Cron task #{job_id} '{title}' gagal berulang; "
+            "menunggu jadwal berikutnya."
+        )
+        return
+    delay = _CRON_RETRY_DELAYS_MIN[attempt]
+    _cron_retry_counts[job_id] = attempt + 1
+    try:
+        await database.update_cron_job_after_run(job_id, delay)
+    except _PROACTIVE_ERR as exc:
+        logger.debug(f"Cron retry #{job_id} gagal dijadwalkan: {exc}")
+    logger.warning(
+        f"Cron task #{job_id} '{title}' gagal (warning/error provider); "
+        f"tidak dikirim ke chat, retry dalam {delay} menit."
+    )
+
+
+#: Cooldown antar-percobaan digest WA (menit) agar tidak spam saat gagal.
+_DIGEST_RETRY_COOLDOWN_MIN = 30
+
+
+def _digest_attempt_recent(last_attempt: str) -> bool:
+    """True bila percobaan digest terakhir masih dalam masa cooldown."""
+    try:
+        dt = datetime.strptime(
+            str(last_attempt or "").strip(), "%Y-%m-%d %H:%M:%S"
+        )
+    except (TypeError, ValueError):
+        return False
+    return (datetime.now() - dt).total_seconds() < (
+        _DIGEST_RETRY_COOLDOWN_MIN * 60
+    )
+
 
 async def proactive_reminder_loop(application: Application):
     """Background task to poll and send scheduled reminders."""
@@ -168,8 +239,15 @@ async def proactive_cron_watchdog_loop(application: Application):
                 try:
                     turn_start_time = time.time()
                     result = await run_agent_turn(
-                        user_id=user_id, user_prompt=cron_prompt, chat_id=chat_id
+                        user_id=user_id,
+                        user_prompt=cron_prompt,
+                        chat_id=chat_id,
+                        persist_history=False,
                     )
+                    if _is_failed_turn_result(result):
+                        await _schedule_cron_retry(job_id, title, interval)
+                        continue
+                    _cron_retry_counts.pop(job_id, None)
                     header = f"⏰ **[WATCHDOG / CRON TASK #{job_id}: {title.upper()}]**\n\n{result}"
                     await safe_send_message(application, chat_id, header)
 
@@ -234,6 +312,7 @@ async def proactive_cron_watchdog_loop(application: Application):
                                 )
                 except _PROACTIVE_ERR as run_err:
                     logger.error(f"Error executing cron job #{job_id}: {run_err}")
+                    await _schedule_cron_retry(job_id, title, interval)
         except _PROACTIVE_ERR as e:
             logger.error(f"Error in cron watchdog loop: {e}")
 
@@ -245,7 +324,13 @@ async def proactive_wa_digest_loop(application: Application):
 
     TIDAK menyentuh WA: tanpa autoreply, tanpa kirim pesan WA.
     """
-    from alfa.bot.wa_digest import digest_enabled, digest_hours, send_digest
+    from alfa.bot.wa_digest import (
+        _set_setting,
+        _setting,
+        digest_enabled,
+        digest_hours,
+        send_digest,
+    )
 
     logger.info("📊 WA digest loop started.")
     while True:
@@ -255,14 +340,26 @@ async def proactive_wa_digest_loop(application: Application):
                 today = now.strftime("%Y-%m-%d")
                 hhmm = now.strftime("%H:%M")
                 try:
-                    from alfa.bot.wa_digest import _set_setting, _setting
-
                     last = _setting("wa_digest_last_date", "")
-                    if hhmm in digest_hours() and last != today:
+                    last_attempt = _setting("wa_digest_last_attempt", "")
+                    if (
+                        hhmm in digest_hours()
+                        and last != today
+                        and not _digest_attempt_recent(last_attempt)
+                    ):
                         chat_id = int(ALLOWED_USER_IDS[0])
+                        _set_setting(
+                            "wa_digest_last_attempt",
+                            now.strftime("%Y-%m-%d %H:%M:%S"),
+                        )
                         if await send_digest(application, chat_id):
                             _set_setting("wa_digest_last_date", today)
                             logger.info(f"Digest WA harian terkirim ke {chat_id}")
+                        else:
+                            logger.warning(
+                                "[digest] gagal terkirim; cooldown "
+                                f"{_DIGEST_RETRY_COOLDOWN_MIN} menit sebelum retry."
+                            )
                 except _PROACTIVE_ERR as e:
                     logger.debug(f"[digest] loop dilewati: {e}")
         except _PROACTIVE_ERR as e:

@@ -249,18 +249,37 @@ AUDIT_CORRECTION_TEXT = (
 )
 
 
+def _looks_like_gemini_model(name: str) -> bool:
+    """True bila nama model masuk akal untuk endpoint Gemini."""
+    return (name or "").strip().lower().startswith(
+        ("gemini", "models/gemini", "gemma")
+    )
+
+
 def _main_brain_gemini_model() -> str:
-    """Model Gemini aktif sesuai konfigurasi Otak Utama (vault)."""
+    """Model Gemini aktif sesuai konfigurasi Otak Utama (vault).
+
+    Override ``main_brain_model`` hanya berlaku bila otak utama memang
+    provider Gemini. Untuk provider lain (mis. 9router), nilai itu adalah
+    nama model gateway dan tidak valid untuk endpoint Gemini — memakainya
+    akan menghasilkan ``404 NOT_FOUND``.
+    """
     try:
         override = database.get_main_brain_model()
         if override:
-            return override.strip()
+            key_id = database.get_main_brain_key_id()
+            main_key = (
+                database.get_api_key_by_id_sync(key_id) if key_id else None
+            )
+            provider = ((main_key or {}).get("provider") or "").strip().lower()
+            if provider == "gemini" and _looks_like_gemini_model(override):
+                return override.strip()
     except Exception as exc:
         logger.debug("Kegagalan tak terduga di _main_brain_gemini_model: %s", exc)
     try:
         active = database.get_active_api_key_sync("gemini")
         m = (active or {}).get("default_model")
-        if m and str(m).strip():
+        if m and _looks_like_gemini_model(str(m)):
             return str(m).strip()
     except Exception as exc:
         logger.debug("Kegagalan tak terduga di _main_brain_gemini_model: %s", exc)

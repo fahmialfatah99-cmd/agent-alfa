@@ -111,7 +111,12 @@ async def summarize_records(records: list[dict]) -> str:
         from alfa.bot.turn_executor import run_agent_turn
 
         owner = int(ALLOWED_USER_IDS[0]) if ALLOWED_USER_IDS else 0
-        out = await run_agent_turn(user_id=owner, user_prompt=prompt, chat_id=owner)
+        out = await run_agent_turn(
+            user_id=owner,
+            user_prompt=prompt,
+            chat_id=owner,
+            persist_history=False,
+        )
         return (out or "").strip()
     except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError, sqlite3.Error) as e:
         logger.warning(f"[digest] ringkasan AI gagal: {e}")
