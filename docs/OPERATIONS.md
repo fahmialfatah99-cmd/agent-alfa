@@ -150,3 +150,39 @@ Catat `MainPID` WhatsApp sebelum dan sesudah deploy; nilainya **harus sama**.
 Script tidak pernah menyentuh `venv/`, `*.db`, `.env`, `storage/`, atau
 `sandbox_workspace/`. Menghapus `crates/alfa_accel/target` hanya membuang
 cache build Rust; build berikutnya akan lebih lama tetapi tetap berhasil.
+
+## 12. Rotasi kunci API
+
+1. Simpan kunci baru lewat dashboard **Settings → API Keys** (atau vault),
+   jangan pernah menaruhnya di chat/log/commit.
+2. Aktifkan kunci sebagai main brain; `system_settings` harus menunjuk
+   `main_brain_key_id` dan model yang cocok dengan provider.
+3. Verifikasi tanpa menyimpan riwayat:
+
+   ```bash
+   venv/bin/python - <<'PY'
+   import asyncio
+   from alfa.bot.turn_executor import run_agent_turn
+   print(asyncio.run(run_agent_turn(1, "Balas satu kata: SIAP", persist_history=False)))
+   PY
+   ```
+
+4. Restart **hanya** `telegram-ai-bot.service` dan `alfa-dashboard.service`.
+5. Pastikan `chat_history` tidak bertambah oleh uji fungsional dan tidak ada
+   teks warning provider yang terkirim.
+
+## 13. Gateway 9router (opsional)
+
+Otak utama produksi adalah Gemini; 9router hanya jalur alternatif. Bila unit
+aktif tetapi port `20128` tidak melayani, watchdog opsional dapat dipasang:
+
+```bash
+cp deploy/alfa-9router-watchdog.service deploy/alfa-9router-watchdog.timer \
+  ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now alfa-9router-watchdog.timer
+```
+
+Uji tanpa restart: `./scripts/check_9router.sh --dry-run`. Cooldown default
+600 detik (`ALFA_9ROUTER_COOLDOWN_SECONDS`). Watchdog tidak menyentuh
+`wa-sheets-bot.service`.

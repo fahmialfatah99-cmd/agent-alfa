@@ -1,0 +1,9 @@
+[Unit]
+Description=ALFA watchdog for 9router gateway (optional)
+After=9router.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/telegram-ai-bot
+ExecStart=%h/telegram-ai-bot/scripts/check_9router.sh
+Nice=10
