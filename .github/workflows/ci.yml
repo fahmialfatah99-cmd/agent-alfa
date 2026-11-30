@@ -136,7 +136,7 @@ jobs:
         run: pip install -r requirements.txt || true
       - name: Pastikan dependensi inti terpasang
         run: |
-          pip install python-telegram-bot google-genai python-dotenv \
+          pip install python-telegram-bot discord.py google-genai python-dotenv \
             aiosqlite psutil httpx fastapi uvicorn pillow pypdf tabulate \
             numpy pydantic click rich pyyaml jinja2 aiofiles websockets \
             cryptography pygments ddgs
@@ -170,7 +170,7 @@ jobs:
           }
       - name: Pastikan dependensi inti terpasang
         run: |
-          pip install python-telegram-bot google-genai python-dotenv \
+          pip install python-telegram-bot discord.py google-genai python-dotenv \
             aiosqlite psutil httpx fastapi uvicorn pillow pypdf tabulate \
             "pytest==9.1.1" "pytest-cov==7.1.0" "pytest-asyncio==1.4.0" \
             cryptography numpy pydantic click rich pyyaml jinja2 \

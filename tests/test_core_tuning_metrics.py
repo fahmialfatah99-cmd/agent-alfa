@@ -16,7 +16,6 @@ import pytest
 
 from alfa.core import metrics, tuning
 
-
 # ---------------------------------------------------------------------------
 # Helpers / fixtures
 # ---------------------------------------------------------------------------
@@ -356,7 +355,7 @@ class TestMetricsThreadSafety:
             try:
                 for _ in range(100):
                     metrics.note_tool_call("race", ok=True, duration_ms=5)
-            except Exception as e:  # pragma: no cover - hanya jika bug
+            except Exception as e:  # noqa: BLE001 - kumpulkan semua error thread  # pragma: no cover - hanya jika bug
                 errors_seen.append(e)
 
         threads = [threading.Thread(target=worker) for _ in range(8)]

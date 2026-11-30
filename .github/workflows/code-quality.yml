@@ -29,7 +29,7 @@ jobs:
             bs4 defusedxml inquirerpy "prompt-toolkit" parsel markdownify \
             mcp reportlab "google-api-python-client>=2.100.0,<3.0.0" \
             "google-auth-oauthlib>=1.2.0,<2.0.0" "google-auth-httplib2"
-          pip install python-telegram-bot google-genai python-dotenv aiosqlite \
+          pip install python-telegram-bot discord.py google-genai python-dotenv aiosqlite \
             psutil httpx fastapi uvicorn pillow pypdf tabulate cryptography numpy \
             pydantic click rich pyyaml jinja2 aiofiles websockets pygments ddgs
           pip install pytest pytest-cov pytest-asyncio ruff "mypy==1.8.0" black

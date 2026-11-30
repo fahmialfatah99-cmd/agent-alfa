@@ -66,9 +66,11 @@ def safe_ast_math_eval(expr: str) -> float | int | None:
     """
     if _HAS_RUST_ACCEL:
         try:
-            return alfa_accel.safe_ast_math_eval(expr)
+            native_result: float | int | None = alfa_accel.safe_ast_math_eval(expr)
         except (RuntimeError, TypeError, ValueError, AttributeError, NameError) as e:
             logger.debug("alfa_accel safe_ast_math_eval failed (%s), fallback to Python AST", e)
+        else:
+            return native_result
 
     if not expr or not expr.strip():
         return None
