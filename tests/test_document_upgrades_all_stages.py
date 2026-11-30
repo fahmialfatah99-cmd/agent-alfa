@@ -234,7 +234,38 @@ class TestStage3AgenticRAGAndTableAnalyzer:
 class TestStage4MultiDocumentGraphRAG:
     """Tests for Tahap 4: Multi-Document GraphRAG Engine."""
 
-    def test_graph_rag_multi_document_traversal(self, tmp_path):
+    def test_graph_rag_multi_document_traversal(self, tmp_path, monkeypatch):
+        # Hermetik: jangan memanggil Gemini nyata (CI memakai API key dummy).
+        def fake_triples(_text, doc_title, client=None):
+            if "Arsitektur" in doc_title:
+                return [
+                    (
+                        "Agent Alfa",
+                        "menggunakan",
+                        "FastAPI",
+                        "Agent Alfa menggunakan FastAPI.",
+                    )
+                ]
+            return [
+                (
+                    "FastAPI",
+                    "terintegrasi_dengan",
+                    "Docker Swarm",
+                    "FastAPI terintegrasi dengan Docker Swarm.",
+                ),
+                (
+                    "Docker Swarm",
+                    "berjalan_pada",
+                    "Ubuntu LTS",
+                    "Docker Swarm berjalan pada Ubuntu LTS.",
+                ),
+            ]
+
+        monkeypatch.setattr(
+            "alfa.memory.graph_rag.extract.extract_triples_with_llm",
+            fake_triples,
+        )
+
         test_db = str(tmp_path / "graph_test.db")
         graph_rag.init_graph_db(test_db)
 
