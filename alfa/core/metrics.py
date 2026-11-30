@@ -10,6 +10,7 @@ Semua fungsi thread-safe dan anti-throwing — metrik TIDAK boleh
 mengganggu jalur eksekusi utama.
 """
 
+import contextvars
 import logging
 import threading
 import time
@@ -33,6 +34,10 @@ _duration_buckets: dict[str, dict[str, int]] = {}
 _turns_started = 0
 _turns_finished = 0
 _turns_failed = 0
+_turn_durations_ms: deque[float] = deque(maxlen=_MAX_TURNS_TRACED)
+_turn_started: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "alfa_turn_started", default=None
+)
 _recent_turns: deque[dict[str, Any]] = deque(maxlen=_MAX_TURNS_TRACED)
 _started_at = time.time()
 
@@ -73,6 +78,7 @@ def note_tool_missing(tool_name: str) -> None:
 def note_turn_started() -> None:
     global _turns_started
     try:
+        _turn_started.set(time.monotonic())
         with _lock:
             _turns_started += 1
             _recent_turns.append(
@@ -85,11 +91,17 @@ def note_turn_started() -> None:
 def note_turn_finished(ok: bool) -> None:
     global _turns_finished, _turns_failed
     try:
+        started = _turn_started.get()
         with _lock:
             if ok:
                 _turns_finished += 1
             else:
                 _turns_failed += 1
+            if started is not None:
+                _turn_durations_ms.append(
+                    (time.monotonic() - started) * 1000.0
+                )
+                _turn_started.set(None)
             _recent_turns.append(
                 {"event": "finished", "ok": ok, "ts": time.time()}
             )
@@ -115,6 +127,9 @@ def snapshot() -> dict[str, Any]:
                     "started": _turns_started,
                     "finished": _turns_finished,
                     "failed": _turns_failed,
+                    "duration_count": len(_turn_durations_ms),
+                    "p50_ms": _percentile(list(_turn_durations_ms), 50),
+                    "p95_ms": _percentile(list(_turn_durations_ms), 95),
                 },
                 "tools": {
                     name: {

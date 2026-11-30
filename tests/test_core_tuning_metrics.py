@@ -45,6 +45,8 @@ def _reset_metrics():
         "started": metrics._turns_started,
         "finished": metrics._turns_finished,
         "failed": metrics._turns_failed,
+        "turn_durations": list(metrics._turn_durations_ms),
+        "turn_start": metrics._turn_started.get(),
         "recent": list(metrics._recent_turns),
     }
     yield
@@ -59,6 +61,9 @@ def _reset_metrics():
     metrics._turns_started = saved["started"]
     metrics._turns_finished = saved["finished"]
     metrics._turns_failed = saved["failed"]
+    metrics._turn_durations_ms.clear()
+    metrics._turn_durations_ms.extend(saved["turn_durations"])
+    metrics._turn_started.set(saved["turn_start"])
     metrics._recent_turns.clear()
     metrics._recent_turns.extend(saved["recent"])
 
@@ -346,6 +351,24 @@ class TestMetricsTurns:
 # ---------------------------------------------------------------------------
 # metrics — thread safety
 # ---------------------------------------------------------------------------
+
+class TestTurnLatency:
+    def test_duration_p50_p95_recorded(self, _reset_metrics):
+        metrics.note_turn_started()
+        time.sleep(0.01)
+        metrics.note_turn_finished(True)
+
+        turns = metrics.snapshot()["turns"]
+        assert turns["duration_count"] == 1
+        assert turns["p50_ms"] is not None
+        assert turns["p95_ms"] is not None
+        assert turns["p50_ms"] > 0
+
+    def test_finish_without_start_tidak_mencatat(self, _reset_metrics):
+        before = metrics.snapshot()["turns"]["duration_count"]
+        metrics.note_turn_finished(False)
+        assert metrics.snapshot()["turns"]["duration_count"] == before
+
 
 class TestMetricsThreadSafety:
     def test_concurrent_updates_no_lost_counts(self, _reset_metrics):
