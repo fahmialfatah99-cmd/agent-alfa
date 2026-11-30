@@ -7,7 +7,7 @@ File checkpoint disimpan di: storage/checkpoints/
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -51,8 +51,8 @@ class SwarmCheckpoint:
         state = {
             "session_id": session_id,
             "created_at": existing.get("created_at")
-            or datetime.now(timezone.utc).isoformat(),
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            or datetime.now(UTC).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
             "topic": topic,
             "mode": mode,
             "status": status,
@@ -122,7 +122,7 @@ class SwarmCheckpoint:
         if not state:
             return
         state["status"] = "completed"
-        state["updated_at"] = datetime.now(timezone.utc).isoformat()
+        state["updated_at"] = datetime.now(UTC).isoformat()
         if deliverables:
             state["deliverables"] = deliverables
         with open(SwarmCheckpoint._path(session_id), "w", encoding="utf-8") as f:
@@ -135,7 +135,7 @@ class SwarmCheckpoint:
         if not state:
             return
         state["status"] = "cancelled"
-        state["updated_at"] = datetime.now(timezone.utc).isoformat()
+        state["updated_at"] = datetime.now(UTC).isoformat()
         with open(SwarmCheckpoint._path(session_id), "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False, indent=2, default=str)
 
@@ -159,9 +159,9 @@ class SwarmCheckpoint:
                 "step": step_name,
                 "agent": agent_name,
                 "error": error[:300],
-                "ts": datetime.now(timezone.utc).isoformat(),
+                "ts": datetime.now(UTC).isoformat(),
             }
         )
-        state["updated_at"] = datetime.now(timezone.utc).isoformat()
+        state["updated_at"] = datetime.now(UTC).isoformat()
         with open(SwarmCheckpoint._path(session_id), "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False, indent=2, default=str)

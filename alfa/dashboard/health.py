@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from alfa import __version__
@@ -94,7 +94,7 @@ def readiness_snapshot() -> dict[str, Any]:
             "queue": queue,
         },
         "active_chat_turns": _active_turns(),
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
 
 

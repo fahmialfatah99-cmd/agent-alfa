@@ -15,6 +15,7 @@ import hashlib
 import logging
 import os
 import secrets
+from datetime import UTC
 from typing import Any
 
 logger = logging.getLogger("alfa.webauthn_store")
@@ -94,7 +95,7 @@ CHALLENGE_TTL_SECONDS = 300
 def store_challenge(kind: str, challenge: str, user_id: int | None) -> bool:
     """Simpan challenge untuk verifikasi nanti; sekaligus buang yang kadaluarsa."""
     _ensure_tables()
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from alfa.core import database as db
 
@@ -102,7 +103,7 @@ def store_challenge(kind: str, challenge: str, user_id: int | None) -> bool:
         msg = f"kind challenge tak dikenal: {kind}"
         raise ValueError(msg)
     expires_at = (
-        datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(
+        datetime.now(UTC).replace(tzinfo=None) + timedelta(
             seconds=CHALLENGE_TTL_SECONDS
         )
     )

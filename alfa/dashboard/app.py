@@ -12,7 +12,7 @@ import secrets
 import sqlite3
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 _START_TIME = time.time()
 
@@ -481,7 +481,7 @@ def create_app() -> FastAPI:
             database_tables=table_count,
             uptime_seconds=round(time.time() - _START_TIME, 2),
             memory_rss_mb=round(memory_info.rss / (1024 * 1024), 2),
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
         )
 
     @app_instance.get(
@@ -526,7 +526,7 @@ def create_app() -> FastAPI:
         return SystemMetricsResponse(
             service="alfa-sovereign-ai",
             version=__version__,
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
             system={
                 "cpu_percent": cpu_pct,
                 "memory_total_mb": round(mem.total / (1024 * 1024), 2),

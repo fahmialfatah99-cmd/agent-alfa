@@ -6,7 +6,7 @@ Hermetic: urlopen/subprocess/shutil.which di-mock, BASE diarahkan ke tmp.
 import json
 import sys
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -105,9 +105,9 @@ class TestTokenHelpers:
     def test_rfc3339_is_future(self, ag):
         out = ag._rfc3339_in(600)
         parsed = datetime.strptime(out, "%Y-%m-%dT%H:%M:%S.%fZ").replace(
-            tzinfo=timezone.utc
+            tzinfo=UTC
         )
-        assert (parsed - datetime.now(timezone.utc)).total_seconds() > 500
+        assert (parsed - datetime.now(UTC)).total_seconds() > 500
 
     def test_exchange_code_success(self, ag, monkeypatch):
         seen = {}

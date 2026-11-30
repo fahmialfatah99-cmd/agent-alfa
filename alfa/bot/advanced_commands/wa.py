@@ -41,7 +41,7 @@ def _wa_time_iso(ts: str) -> str:
         s = str(ts or "").replace("Z", "+00:00")
         dt = _dt.datetime.fromisoformat(s)
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=_dt.timezone.utc)
+            dt = dt.replace(tzinfo=_dt.UTC)
         return dt.astimezone().strftime("%d/%m %H:%M")
     except (ValueError, TypeError, OSError):
         return str(ts or "")[:16]

@@ -553,7 +553,7 @@ async def request_approval(
     try:
         await asyncio.wait_for(ev.wait(), timeout=APPROVAL_TIMEOUT)
         decision = _PENDING.get(req_id, {}).get("decision") or "timeout"
-    except asyncio.TimeoutError:
+    except TimeoutError:
         pass
     finally:
         _PENDING.pop(req_id, None)

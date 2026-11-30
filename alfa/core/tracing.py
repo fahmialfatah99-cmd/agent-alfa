@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 from contextvars import ContextVar
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -93,7 +93,7 @@ class TraceSpan:
             "status": self.status,
             "error": self.error,
             "tags": self.tags,
-            "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "ts": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         _append_trace(entry)
 
@@ -122,7 +122,7 @@ class TraceSpan:
 
 def _get_trace_file() -> str:
     """Return today's trace file path."""
-    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    date_str = datetime.now(UTC).strftime("%Y-%m-%d")
     return os.path.join(TRACE_DIR, f"trace_{date_str}.jsonl")
 
 

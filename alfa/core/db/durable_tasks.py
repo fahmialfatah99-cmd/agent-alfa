@@ -21,7 +21,7 @@ import json
 import logging
 import sqlite3
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from alfa.core.config import env_int, env_str
@@ -161,7 +161,7 @@ def durable_mode() -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
@@ -190,7 +190,7 @@ def _prune_with_conn(
     deleted_excess = 0
     if days > 0:
         cutoff = (
-            datetime.now(timezone.utc) - timedelta(days=days)
+            datetime.now(UTC) - timedelta(days=days)
         ).isoformat(timespec="seconds")
         deleted_old = max(
             0, conn.execute(_sql(_SQL_DELETE_OLD), (cutoff,)).rowcount or 0
@@ -485,7 +485,7 @@ def recover_stale_tasks_sync(stale_minutes: int = 30) -> int:
     """
     stale_minutes = max(1, int(stale_minutes))
     cutoff = (
-        datetime.now(timezone.utc) - timedelta(minutes=stale_minutes)
+        datetime.now(UTC) - timedelta(minutes=stale_minutes)
     ).isoformat(timespec="seconds")
     now = _now()
     try:

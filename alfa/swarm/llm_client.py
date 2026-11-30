@@ -339,7 +339,7 @@ async def _generate_with_gemini(
                     ),
                     timeout=timeout_s,
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 last_err = TimeoutError(
                     f"[gemini] HARD DEADLINE {timeout_s}s terlampaui untuk model '{m}'"
                 )
@@ -443,7 +443,7 @@ async def _generate_with_openai_compat(
                     ),
                     timeout=timeout_s,
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.error(
                     f"[{provider}] HARD DEADLINE {timeout_s}s terlampaui untuk "
                     f"'{agent_name}' (respons menetes?) - batal & lanjut fallback."

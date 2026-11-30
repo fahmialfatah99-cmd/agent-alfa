@@ -20,7 +20,7 @@ import logging
 import os
 import sqlite3
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from alfa.core.config import env_int, env_str
@@ -217,7 +217,7 @@ def _prune_with_conn(
     deleted_excess = 0
     if days > 0:
         cutoff = (
-            datetime.now(timezone.utc) - timedelta(days=days)
+            datetime.now(UTC) - timedelta(days=days)
         ).isoformat(timespec="seconds")
         deleted_old = max(
             0, conn.execute(_sql(_SQL_DELETE_OLD), (cutoff,)).rowcount or 0
@@ -413,7 +413,7 @@ def record_tool_evidence(
 
         turn_id = get_current_turn_id()
         chat_id = get_current_chat_id()
-        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        now = datetime.now(UTC).isoformat(timespec="seconds")
         if isinstance(output, str):
             excerpt_source = output
         else:
@@ -519,7 +519,7 @@ def evidence_summary_sync(hours: int = 24, top_tools: int = 10) -> dict[str, Any
     """Ringkasan bukti untuk dashboard (read-only, anti-throwing)."""
     hours = max(1, min(int(hours), 24 * 30))
     cutoff = (
-        datetime.now(timezone.utc) - timedelta(hours=hours)
+        datetime.now(UTC) - timedelta(hours=hours)
     ).isoformat(timespec="seconds")
     retention_days, max_rows = _retention_settings()
     summary: dict[str, Any] = {

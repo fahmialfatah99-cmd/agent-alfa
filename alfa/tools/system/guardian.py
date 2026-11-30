@@ -20,7 +20,7 @@ import re
 import sqlite3
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from alfa.core.db.connection import get_sync_db
@@ -203,7 +203,7 @@ def _collect_run_activity() -> dict[str, Any]:
     try:
         from alfa.core.db.run_trace import list_runs_sync
 
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        today = datetime.now(UTC).strftime("%Y-%m-%d")
         rows = [
             r
             for r in list_runs_sync(limit=80, kind="swarm_meeting")
@@ -322,7 +322,7 @@ def build_guardian_report() -> dict[str, Any]:
     return {
         "status": "ok",
         "overall": overall,
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "services": services,
         "wa": wa,
         "archive": archive,

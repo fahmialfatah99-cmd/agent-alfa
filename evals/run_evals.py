@@ -141,7 +141,7 @@ def _tokens_since_now(prev: str = ""):
     try:
         from alfa.core.db.connection import get_sync_db
 
-        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        now = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
         base = prev or "2000-01-01 00:00:00"
         with get_sync_db() as conn:
             row = conn.execute(
@@ -217,7 +217,7 @@ async def main_async(argv: list[str]) -> int:
         toks = [r.get("tokens_total") or 0 for r in records]
         costs = [r.get("cost_usd_est") or 0 for r in records]
         summary = {
-            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
             "live": bool(args.live),
             "filter": args.filter,
             "total": total,

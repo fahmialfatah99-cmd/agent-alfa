@@ -138,7 +138,7 @@ async def _resolve_tool_outcome(
             asyncio.to_thread(_execute_tool, name, raw_args),
             timeout=TOOL_EXEC_TIMEOUT + 5,
         )
-    except (asyncio.TimeoutError, TimeoutError):
+    except TimeoutError:
         return (
             f"[ERROR timeout] Tool '{name}' melebihi batas waktu eksekusi "
             f"({TOOL_EXEC_TIMEOUT} detik) dan dibatalkan."

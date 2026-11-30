@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -77,7 +77,7 @@ def next_free_instance_port() -> int:
 
 # ── Token helpers ────────────────────────────────────────────────────────────
 def _rfc3339_in(seconds: int) -> str:
-    dt = datetime.now(timezone.utc) + timedelta(seconds=seconds)
+    dt = datetime.now(UTC) + timedelta(seconds=seconds)
     return dt.strftime("%Y-%m-%dT%H:%M:%S.000000Z")
 
 

@@ -127,7 +127,7 @@ async def generate_affiliate_campaign(payload: dict[str, Any]):
                     replaced += 1
             if replaced:
                 res["ai_enriched"] = True
-    except (asyncio.TimeoutError, OSError, RuntimeError, ValueError, TypeError, KeyError) as aff_ai_err:
+    except (TimeoutError, OSError, RuntimeError, ValueError, TypeError, KeyError) as aff_ai_err:
         import traceback as _tb
 
         logger.warning(

@@ -12,7 +12,7 @@ import logging
 import os
 import secrets
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
@@ -201,7 +201,7 @@ async def trigger_webhook(
         response=result_text,
         telegram_dispatched=telegram_dispatched,
         duration_ms=elapsed_ms,
-        timestamp=datetime.now(timezone.utc).isoformat(),
+        timestamp=datetime.now(UTC).isoformat(),
     )
 
 

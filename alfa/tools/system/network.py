@@ -387,8 +387,8 @@ def inspect_api_endpoint_health(
                     if exp_date_str and isinstance(exp_date_str, str):
                         exp_dt = datetime.datetime.strptime(
                             exp_date_str, "%b %d %H:%M:%S %Y %Z"
-                        ).replace(tzinfo=datetime.timezone.utc)
-                        now_dt = datetime.datetime.now(datetime.timezone.utc)
+                        ).replace(tzinfo=datetime.UTC)
+                        now_dt = datetime.datetime.now(datetime.UTC)
                         days_left = (exp_dt - now_dt).days
                         ssl_info = {
                             "checked": True,

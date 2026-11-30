@@ -12,7 +12,7 @@ import argparse
 import json
 import logging
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from alfa.core.db.connection import get_sync_db
@@ -117,7 +117,7 @@ def record_swarm_meeting_sync(
     error: str = "",
 ) -> None:
     """Catat satu run swarm (upsert per session_id). Pembaca tidak lain."""
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     status = "error" if error else "ok"
     meta = {
         "topic": (topic or "")[:200],

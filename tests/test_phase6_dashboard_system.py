@@ -396,7 +396,7 @@ def test_gdrive_oauth_start_timeout(gd, monkeypatch):
 
     async def fake_wait_for(awaitable, timeout):
         awaitable.close()
-        raise asyncio.TimeoutError
+        raise TimeoutError
 
     monkeypatch.setattr(gd.asyncio, "wait_for", fake_wait_for)
     out = asyncio.run(gd.gdrive_oauth_start())

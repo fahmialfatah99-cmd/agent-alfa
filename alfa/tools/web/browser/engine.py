@@ -31,7 +31,7 @@ _UI_POOL: concurrent.futures.ThreadPoolExecutor | None = None
 _UI_POOL_LOCK = threading.Lock()
 
 
-def _ui(fn: Callable[..., _T], *args: Any, timeout: float = 240.0, **kwargs: Any) -> _T:
+def _ui(fn: Callable[..., _T], *args: Any, timeout: float = 240.0, **kwargs: Any) -> _T:  # noqa: UP047 - PEP 695 ditunda agar semantik generic Callable tidak berubah
     """Jalankan operasi browser di SATU thread khusus.
 
     Playwright/Camoufox sync API hanya aman dipakai dari thread yang sama dengan

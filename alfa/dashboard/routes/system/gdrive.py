@@ -301,7 +301,7 @@ async def gdrive_oauth_start():
             timeout=330,
         )
         return res
-    except asyncio.TimeoutError:
+    except TimeoutError:
         return {
             "status": "error",
             "message": "Waktu login habis (5 menit) tanpa konfirmasi dari browser.",

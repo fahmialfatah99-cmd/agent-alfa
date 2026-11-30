@@ -620,7 +620,7 @@ async def pipeline_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         try:
             res = await asyncio.wait_for(pipe.run_pipeline(pid, overrides or None), timeout=280)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             await safe_send_message(
                 context, chat_id, f"⏱ Pipeline `{pid}` melebihi 280 dtk — cek dashboard."
             )

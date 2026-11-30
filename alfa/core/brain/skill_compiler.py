@@ -22,7 +22,7 @@ import json
 import logging
 import re
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from alfa.core.config import env_bool, env_int, env_str
@@ -232,7 +232,7 @@ def compile_skills_sync(
     summary["lookback_days"] = lookback_days
 
     cutoff = (
-        datetime.now(timezone.utc) - timedelta(days=lookback_days)
+        datetime.now(UTC) - timedelta(days=lookback_days)
     ).strftime("%Y-%m-%d %H:%M:%S")
 
     try:

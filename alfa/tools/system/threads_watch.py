@@ -18,7 +18,7 @@ import re
 import sqlite3
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from alfa.core.db.connection import get_sync_db
@@ -179,7 +179,7 @@ def _save_profile_and_posts(
 
     Balik daftar post yang BARU terlihat (belum pernah terekam).
     """
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     new_posts: list[dict[str, Any]] = []
     with get_sync_db() as conn:
         _ensure_tables(conn)
