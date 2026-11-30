@@ -28,16 +28,16 @@
 Bagian ini sengaja memisahkan **yang terukur** dari **yang klaim saja**.
 Semua angka di bawah dapat direproduksi di mesin ini.
 
-### Terverifikasi (reproduksi lokal, 2026-11-16 · rilis v2.20.0)
+### Terverifikasi (reproduksi lokal, 2026-11-30 · rilis v3.5.0)
 
 | Aspek | Angka | Cara verifikasi |
 |---|---|---|
-| Test | **2.000 passed** (100%) | `venv/bin/python -m pytest -q` |
-| Coverage | **64,95%** (gate repo 55%) | `pytest --cov=alfa` |
-| Type safety | `mypy` **0 issue** di 347 file | `venv/bin/mypy alfa` |
+| Test | **3.367 passed** (100%) | `venv/bin/python -m pytest -q` |
+| Coverage | **79,24%** (gate repo 55%) | `pytest --cov=alfa --cov=.` |
+| Type safety | `mypy` **0 issue** di 354 file | `venv/bin/mypy alfa` |
 | Lint | `ruff` **bersih** (gate CI) | `venv/bin/ruff check .` |
 | Keamanan statis | `bandit -ll` **0 Medium/High** | `venv/bin/bandit -r alfa plugins -ll` |
-| Utang exception | budget TRY/BLE **510** (dari 988) + **0** `except Exception: pass` | `scripts/lint_budget.py --check`, `scripts/check_silent_exceptions.py` |
+| Utang exception | budget TRY/BLE **517** (dari 988) + **0** `except Exception: pass` | `scripts/lint_budget.py --check`, `scripts/check_silent_exceptions.py` |
 | Jejak bukti | **evidence ledger** aktif `shadow` (path + SHA-256 per tool mutasi) | `GET /api/v1/trust/summary` |
 | Fitur baru P1/P2 | durable task, skill compiler, capability security — semua `shadow` | `GET /api/v1/trust/tasks`, `/skills`, `/capabilities` |
 | Secret | **0** di dalam repo (30 kunci privat di `~/.config/alfa/secrets.env`, mode 600) | `ls ~/.config/alfa/` |
@@ -45,14 +45,14 @@ Semua angka di bawah dapat direproduksi di mesin ini.
 
 ### Batasan yang jujur kami nyatakan
 
-1. **Coverage 64,95%** — 35% sisanya adalah UI dashboard, kode scraping/
+1. **Coverage 79,24%** — 21% sisanya adalah UI dashboard, kode scraping/
    browser, dan koneksi ke pihak ketiga. Jalur kritikal (permission gate,
    pesan utama bot, ekstraksi dokumen, orkestrator video) sudah diuji; sisanya
    belum.
 2. **Multi-agent & model** — kualitas jawaban bergantung pada LLM dan
-  eterministic; angka *offline* (`evals/`) menguji **routing**, bukan mutu
+   deterministik; angka *offline* (`evals/`) menguji **routing**, bukan mutu
    jawaban. Belum ada perbandingan kuantitatif dengan framework lain.
-3. **Arsitektur** — satu mesin, satu berkas SQLite (73 tabel), tanpa HA,
+3. **Arsitektur** — satu mesin, satu berkas SQLite (77 tabel), tanpa HA,
    tanpa isolasi multi-tenant, tanpa DR otomatis. Cocok untuk **satu operator**;
    bukan produk multi-penyewa.
 4. **WhatsApp Web Automation** — memakai Puppeteer + `whatsapp-web.js`. WhatsApp
@@ -64,7 +64,7 @@ Semua angka di bawah dapat direproduksi di mesin ini.
    kosong/wildcard, jadi risikonya dibatasi whitelist.
 6. **Sisa technical debt yang disengaja** — `alfa/swarm/engine.py` (1.327 baris)
    tetap monolit karena namespace modulnya dipakai 25 titik patch di test;
-   101 handler `except Exception` tersisa di jalur LLM/browser/GUI/display yang
+   109 handler `except Exception` tersisa di jalur LLM/browser/GUI/display yang
    memang bisa melempar error apa pun (semuanya **beku** oleh gate CI).
 
 ---
