@@ -8,8 +8,6 @@ Fokus pada:
 Menggunakan ``FakeDiscordClient`` harness agar tidak butuh bot token/jaringan.
 """
 
-from unittest.mock import AsyncMock
-
 import pytest
 
 # Import modul target
@@ -24,6 +22,42 @@ def mock_discord_env(monkeypatch):
     monkeypatch.setenv("ALLOWED_USER_IDS", "123456789,987654321")
 
 
+@pytest.fixture()
+def main_bot(monkeypatch):
+    """Jalankan ``main()`` dengan client/tree palsu; return (client, tree)."""
+    import discord
+    from discord import app_commands
+
+    from tests.harness.discord_client import FakeDiscordClient
+
+    trees: list = []
+
+    class _RecordingTree(app_commands.CommandTree):
+        def __init__(self, client):
+            super().__init__(client)
+            trees.append(self)
+
+    def _client_factory(*args, **kwargs):
+        client = FakeDiscordClient(*args, **kwargs)
+        # FakeDiscordClient selalu membuat tree sendiri; main() butuh tree baru.
+        client._connection._command_tree = None
+        return client
+
+    monkeypatch.setattr(discord, "Client", _client_factory)
+    monkeypatch.setattr(FakeDiscordClient, "run", lambda *_a, **_k: None)
+    monkeypatch.setattr(app_commands, "CommandTree", _RecordingTree)
+    monkeypatch.setattr(dc_bot, "_discord_token", lambda: "fake-token")
+    monkeypatch.setattr(dc_bot, "_DC_CLIENT", None)
+    monkeypatch.setattr(dc_bot, "_DC_LOOP", None)
+    monkeypatch.setattr(
+        "alfa.core.security_boot_guard.check_runtime_security", lambda _name: None
+    )
+
+    dc_bot.main()
+    assert trees, "main() harus membuat CommandTree"
+    return dc_bot._DC_CLIENT, trees[0]
+
+
 @pytest.fixture
 def discord_client():
     """FakeDiscordClient fixture."""
@@ -32,77 +66,47 @@ def discord_client():
 
 
 class TestDiscordBotCommands:
-    """Tes slash command handlers."""
+    """Tes konfigurasi & helper yang dipakai command Discord."""
 
-    def test_ping_command_registered(self):
-        """Tes apakah command ping terdaftar."""
-        # Check if the command is defined in the module
-        assert hasattr(dc_bot, 'ping') or hasattr(dc_bot, 'ping_command')
-        # Actual command registration test would need client.tree inspection
+    def test_owner_ids_includes_default_owner(self, monkeypatch):
+        """Owner default selalu diizinkan meski setting kosong."""
+        monkeypatch.setattr(dc_bot, "_setting", lambda *_a, **_k: "")
+        assert dc_bot.DEF_OWNER_ID in dc_bot._owner_ids()
 
-    def test_status_command_registered(self):
-        """Tes apakah command status terdaftar."""
-        assert hasattr(dc_bot, 'status') or hasattr(dc_bot, 'status_command')
+    def test_channel_id_uses_setting_and_fallback(self, monkeypatch):
+        monkeypatch.setattr(dc_bot, "_setting", lambda *_a, **_k: "12345")
+        assert dc_bot._channel_id() == 12345
 
-    def test_wa_command_registered(self):
-        """Tes apakah command wa terdaftar."""
-        assert hasattr(dc_bot, 'wa') or hasattr(dc_bot, 'wa_command')
+        monkeypatch.setattr(dc_bot, "_setting", lambda *_a, **_k: "bukan-angka")
+        assert dc_bot._channel_id() == dc_bot.DEF_CHANNEL_ID
 
-    def test_sites_command_registered(self):
-        """Tes apakah command sites terdaftar."""
-        assert hasattr(dc_bot, 'sites') or hasattr(dc_bot, 'sites_command')
+    def test_discord_token_empty_when_vault_fails(self, monkeypatch):
+        """Kegagalan DB tidak boleh membuat main() crash saat membaca token."""
+
+        class _BrokenDB:
+            def get_sync_db(self):
+                raise RuntimeError("db-down")
+
+        monkeypatch.setattr(dc_bot, "_db", lambda: _BrokenDB())
+        assert dc_bot._discord_token() == ""
+
+    def test_split_stays_under_discord_limit(self):
+        parts = dc_bot._split("x" * 5000)
+        assert parts
+        assert all(part.strip() for part in parts)
+        assert all(len(part) <= 2000 for part in parts)
 
 
 class TestDiscordBotEvents:
-    """Tes event handlers."""
+    """Tes event handler yang diregistrasi `main()`."""
 
-    @pytest.mark.asyncio
-    async def test_on_ready_sets_presence(self, discord_client, monkeypatch):
-        """Tes on_ready mengatur presence bot."""
-        # Mock change_presence
-        discord_client.change_presence = AsyncMock()
+    def test_main_registers_on_message_handler(self, main_bot):
+        client, _tree = main_bot
+        assert callable(getattr(client, "on_message", None))
 
-        # Get on_ready handler
-        # Note: discord_bot uses @client.event decorator
-        # We need to find the registered handler
-        if hasattr(dc_bot, 'on_ready'):
-            await dc_bot.on_ready(discord_client)
-            # Should not crash
-            assert True
-
-    @pytest.mark.asyncio
-    async def test_on_message_ignores_bot(self, discord_client):
-        """Tes on_message mengabaikan pesan dari bot."""
-        from tests.harness.discord_client import FakeMessage, FakeUser
-
-        # Create a bot user
-        bot_user = FakeUser(id=999, name="TestBot", bot=True)
-        channel = discord_client.create_channel()
-        msg = FakeMessage(channel=channel, author=bot_user, content="hello")
-
-        # Get on_message handler
-        if hasattr(dc_bot, 'on_message'):
-            # Should return early for bot messages
-            await dc_bot.on_message(msg)
-            # No crash = success
-
-    @pytest.mark.asyncio
-    async def test_on_message_processes_commands(self, discord_client, monkeypatch):
-        """Tes on_message memproses command."""
-        from tests.harness.discord_client import FakeMessage
-
-        user = discord_client.create_user()
-        channel = discord_client.create_channel()
-        msg = FakeMessage(channel=channel, author=user, content="!ping")
-
-        # Mock process_commands
-        mock_process = AsyncMock()
-        monkeypatch.setattr(discord_client, 'process_commands', mock_process)
-
-        if hasattr(dc_bot, 'on_message'):
-            await dc_bot.on_message(msg)
-            # Should call process_commands for non-bot messages
-            # mock_process.assert_awaited_once()  # depends on implementation
+    def test_main_registers_on_ready_handler(self, main_bot):
+        client, _tree = main_bot
+        assert callable(getattr(client, "on_ready", None))
 
 
 class TestDiscordBotHelpers:
@@ -130,25 +134,28 @@ class TestDiscordBotMain:
     """Tes main launcher."""
 
     def test_main_exits_if_no_token(self, capsys, monkeypatch):
-        """Tes main() keluar jika token tidak ada."""
-        monkeypatch.setenv("DISCORD_BOT_TOKEN", "")
-        monkeypatch.setenv("DISCORD_GUILD_ID", "123")
+        """Tes main() keluar jika token vault tidak ada."""
+        monkeypatch.setattr(dc_bot, "_discord_token", lambda: "")
+        monkeypatch.setattr(
+            "alfa.core.security_boot_guard.check_runtime_security",
+            lambda _name: None,
+        )
 
-        # main() should validate token
-        if hasattr(dc_bot, 'main'):
-            with pytest.raises(SystemExit):
-                dc_bot.main()
-            assert "DISCORD_BOT_TOKEN" in capsys.readouterr().err
+        with pytest.raises(SystemExit) as exc:
+            dc_bot.main()
 
-    def test_main_exits_if_no_guild(self, capsys, monkeypatch):
-        """Tes main() keluar jika guild ID tidak ada."""
-        monkeypatch.setenv("DISCORD_BOT_TOKEN", "test.token")
-        monkeypatch.setenv("DISCORD_GUILD_ID", "")
+        assert exc.value.code == 1
+        assert "Token Discord tidak ada di vault" in capsys.readouterr().err
 
-        if hasattr(dc_bot, 'main'):
-            with pytest.raises(SystemExit):
-                dc_bot.main()
-            assert "DISCORD_GUILD_ID" in capsys.readouterr().err
+    @pytest.mark.parametrize("name", ["tanya", "swarm", "misi", "gabung", "situs"])
+    def test_main_registers_slash_commands(self, main_bot, name):
+        """Semua slash command nyata terdaftar di CommandTree."""
+        import discord as _discord
+        _client, tree = main_bot
+        guild = _discord.Object(id=1066901364636139641)
+        command = tree.get_command(name, guild=guild)
+        assert command is not None
+        assert command.name == name
 
 
 class TestDiscordBotHarnessIntegration:

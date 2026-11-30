@@ -340,6 +340,7 @@ def test_rebuild_vss_index(vdb, monkeypatch):
     out = v.rebuild_vss_index(db_path=str(path))
     if out["status"] == "error":
         assert "sqlite_vss" in out["message"]
+        pytest.skip("sqlite_vss tidak terpasang; jalur degradasi sudah diverifikasi")
 
     import sqlite_vss as real_vss
 

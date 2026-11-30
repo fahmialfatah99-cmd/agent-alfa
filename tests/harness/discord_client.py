@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import discord
@@ -85,6 +86,12 @@ class FakeInteraction:
     data: dict = field(default_factory=dict)
     _response_sent: bool = False
     _response_content: str = ""
+    #: Atribut minimal yang dibaca `app_commands.CommandTree._call` /
+    #: `Namespace` sebelum callback dijalankan.
+    _state: Any = field(default_factory=lambda: SimpleNamespace(), repr=False)
+    type: discord.InteractionType = discord.InteractionType.application_command
+    guild_id: int | None = None
+    command_failed: bool = False
 
     async def response_send_message(
         self,

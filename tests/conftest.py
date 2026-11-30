@@ -362,29 +362,24 @@ def ptb_app_factory():
 
 @pytest.fixture
 def fake_os(monkeypatch, tmp_path):
-    """Proxy os/os.path dengan expanduser → tmp_path. Return tmp_path (Path)."""
+    """Alihkan ``expanduser`` ke tmp_path tanpa mengganti modul ``os`` global.
+
+    Mengganti ``sys.modules["os"]`` bocor ke seluruh sesi pytest dan membuat
+    modul yang diimpor setelahnya memegang proxy secara permanen. Patch
+    ``os.path.expanduser`` saja sudah cukup (dan otomatis dipulihkan
+    ``monkeypatch`` setelah tes selesai).
+    """
     import os as real_os
-    import sys
 
-    class _PathProxy:
-        def __init__(self, real_mod):
-            self._real = real_mod
+    def _expanduser(path):
+        text = real_os.fspath(path)
+        if text == "~":
+            return str(tmp_path)
+        if text.startswith("~/"):
+            return str(tmp_path / text[2:])
+        return text
 
-        def __getattr__(self, name):
-            if name == "path":
-                return _PathProxy(self._real.path)
-            if name == "expanduser":
-                return lambda p: str(tmp_path / p.lstrip("~/"))
-            return getattr(self._real, name)
-
-    proxy = _PathProxy(real_os)
-    # Patch os module in sys.modules so all imports see it
-    sys.modules["os"] = proxy
-    sys.modules["os.path"] = proxy.path
-    # Also patch in current test module
-    import __main__
-    if hasattr(__main__, "os"):
-        monkeypatch.setattr(__main__, "os", proxy, raising=False)
+    monkeypatch.setattr(real_os.path, "expanduser", _expanduser)
     return tmp_path
 
 
