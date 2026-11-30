@@ -47,7 +47,7 @@ def scan_local_network() -> dict[str, Any]:
     """
     try:
         res = subprocess.run(
-            "ip neigh || arp -a", shell=True, capture_output=True, text=True, timeout=10
+            "ip neigh || arp -a", shell=True, capture_output=True, text=True, timeout=10  # nosec B602 - fixed string
         )
         return {
             "status": "success",
@@ -71,7 +71,7 @@ def audit_network_security(
         if target_host in ["127.0.0.1", "localhost", "0.0.0.0"]:  # nosec B104 - string comparison, not a bind
             res_ss = subprocess.run(
                 "ss -tuln 2>/dev/null || netstat -tuln 2>/dev/null",
-                shell=True,
+                shell=True,  # nosec B602 - fixed string
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -85,7 +85,7 @@ def audit_network_security(
 
             res_ufw = subprocess.run(
                 "sudo -n ufw status 2>/dev/null || ufw status 2>/dev/null",
-                shell=True,
+                shell=True,  # nosec B602 - fixed string
                 capture_output=True,
                 text=True,
                 timeout=3,

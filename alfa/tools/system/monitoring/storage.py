@@ -44,7 +44,7 @@ def clean_system_storage(dry_run: bool = True) -> dict[str, Any]:
         if not dry_run:
             subprocess.run(
                 "journalctl --user --vacuum-time=2d 2>/dev/null",
-                shell=True,
+                shell=True,  # nosec B602 - fixed string
                 timeout=10,  # nosec B602 - fixed string
             )
 

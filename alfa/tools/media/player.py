@@ -261,7 +261,7 @@ def _play_audio_streaming(watch_url: str) -> tuple[bool, str, str]:
     try:
         proc = subprocess.Popen(
             pipeline,  # nosec B602 - watch_url constrained to YouTube IDs/URLs by _YT_URL_RE
-            shell=True,
+            shell=True,  # nosec B602 - watch_url constrained by _YT_URL_RE; fixed pipeline
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             start_new_session=True,

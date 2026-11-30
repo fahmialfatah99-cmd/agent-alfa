@@ -311,6 +311,26 @@ warn_unused_ignores = true
 4. **Security First**: Security tests are mandatory for sensitive operations
 5. **Performance**: Profile code regularly, optimize bottlenecks
 
+### Eksekusi shell (`shell=True`)
+
+Semua pemakaian `subprocess` dengan `shell=True` di `alfa/` wajib memakai
+perintah internal yang statis, allowlist, atau argumen yang sudah divalidasi
+ketat, dan **wajib** diberi anotasi pada baris yang sama:
+
+```python
+subprocess.run("systemctl --user list-units", shell=True)  # nosec B602 - fixed string
+```
+
+Gate CI menolak pemakaian baru tanpa justifikasi dan menolak pertambahan
+jumlah di atas budget:
+
+```bash
+python scripts/check_shell_true.py
+```
+
+Saat sebuah pemakaian dimigrasikan ke argumen list, turunkan `BASELINE` di
+`scripts/check_shell_true.py` agar budget ikut mengecil.
+
 ## Reporting
 
 ### Weekly Reports

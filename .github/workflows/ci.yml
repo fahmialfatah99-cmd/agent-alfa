@@ -22,6 +22,8 @@ jobs:
         run: python scripts/lint_budget.py --check
       - name: "Ban silent exception handlers (except Exception: pass)"
         run: python scripts/check_silent_exceptions.py
+      - name: "Audit shell=True (wajib nosec B602 + budget)"
+        run: python scripts/check_shell_true.py
 
   rust:
     name: Rust (fmt, clippy, test)

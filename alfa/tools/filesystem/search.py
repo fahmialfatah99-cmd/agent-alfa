@@ -425,7 +425,7 @@ def git_operations(
 
         res = subprocess.run(
             cmd,
-            shell=True,
+            shell=True,  # nosec B602 - fixed allowlist map; args validated+quoted above
             capture_output=True,
             text=True,
             cwd=expanded,

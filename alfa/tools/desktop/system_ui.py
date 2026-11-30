@@ -28,7 +28,7 @@ def read_clipboard() -> dict[str, Any]:
             # Try Wayland wl-paste
             res = subprocess.run(
                 "wl-paste 2>/dev/null || xclip -selection clipboard -o 2>/dev/null || xsel --clipboard --output 2>/dev/null",
-                shell=True,
+                shell=True,  # nosec B602 - fixed clipboard fallback pipeline
                 capture_output=True,
                 text=True,
                 timeout=3,
@@ -77,7 +77,7 @@ def write_to_clipboard(text: str) -> dict[str, Any]:
             }
         proc = subprocess.Popen(
             "wl-copy 2>/dev/null || xclip -selection clipboard 2>/dev/null",
-            shell=True,
+            shell=True,  # nosec B602 - fixed clipboard fallback pipeline
             stdin=subprocess.PIPE,
             text=True,
         )

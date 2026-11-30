@@ -22,7 +22,7 @@ def auto_diagnose_and_heal_system(fix_issues: bool = False) -> dict[str, Any]:
 
         res_failed = subprocess.run(
             "systemctl --user list-units --failed --no-legend 2>/dev/null",
-            shell=True,
+            shell=True,  # nosec B602 - fixed string
             capture_output=True,
             text=True,
             timeout=5,
@@ -36,7 +36,7 @@ def auto_diagnose_and_heal_system(fix_issues: bool = False) -> dict[str, Any]:
 
         res_journal = subprocess.run(
             "journalctl --user -p 3 -n 15 --no-pager 2>/dev/null",
-            shell=True,
+            shell=True,  # nosec B602 - fixed string
             capture_output=True,
             text=True,
             timeout=5,
@@ -75,7 +75,7 @@ def auto_diagnose_and_heal_system(fix_issues: bool = False) -> dict[str, Any]:
 
             if disk.percent > 85:
                 subprocess.run(
-                    "journalctl --user --vacuum-time=2d", shell=True, timeout=10
+                    "journalctl --user --vacuum-time=2d", shell=True, timeout=10  # nosec B602 - fixed string
                 )
                 healing_actions.append("Cleaned old user journal logs")
 

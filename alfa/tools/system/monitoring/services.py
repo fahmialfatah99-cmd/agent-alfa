@@ -80,7 +80,7 @@ def manage_system_services(
         cmd = f"systemctl {flag} {act} {service_name}"  # nosec B602 - act allowlisted, service_name charset-validated above
         res = subprocess.run(
             cmd,
-            shell=True,
+            shell=True,  # nosec B602 - act allowlisted, service_name charset-validated above
             capture_output=True,
             text=True,
             timeout=15,  # nosec B602 - act allowlisted, service_name charset-validated above
@@ -112,7 +112,7 @@ def manage_crontab_jobs(
         if action == "list":
             res = subprocess.run(
                 "crontab -l 2>/dev/null",
-                shell=True,
+                shell=True,  # nosec B602 - fixed crontab command
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -130,7 +130,7 @@ def manage_crontab_jobs(
                 }
             res_curr = subprocess.run(
                 "crontab -l 2>/dev/null",
-                shell=True,
+                shell=True,  # nosec B602 - fixed crontab command
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -138,7 +138,7 @@ def manage_crontab_jobs(
             curr = res_curr.stdout.strip()
             new_cron = (curr + "\n" + cron_line.strip()).strip() + "\n"
             proc = subprocess.Popen(
-                "crontab -", shell=True, stdin=subprocess.PIPE, text=True
+                "crontab -", shell=True, stdin=subprocess.PIPE, text=True  # nosec B602 - fixed crontab command
             )
             proc.communicate(input=new_cron, timeout=5)
             return {
@@ -153,7 +153,7 @@ def manage_crontab_jobs(
                 }
             res_curr = subprocess.run(
                 "crontab -l 2>/dev/null",
-                shell=True,
+                shell=True,  # nosec B602 - fixed crontab command
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -163,7 +163,7 @@ def manage_crontab_jobs(
             ]
             new_cron = "\n".join(lines).strip() + "\n"
             proc = subprocess.Popen(
-                "crontab -", shell=True, stdin=subprocess.PIPE, text=True
+                "crontab -", shell=True, stdin=subprocess.PIPE, text=True  # nosec B602 - fixed crontab command
             )
             proc.communicate(input=new_cron, timeout=5)
             return {
@@ -213,7 +213,7 @@ def self_restart_service() -> dict[str, Any]:
 
         subprocess.Popen(
             "sleep 2 && systemctl --user restart telegram-ai-bot.service",
-            shell=True,
+            shell=True,  # nosec B602 - fixed restart command
             start_new_session=True,
         )
 

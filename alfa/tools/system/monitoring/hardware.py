@@ -88,7 +88,7 @@ def control_linux_hardware(action: str, value: str = "") -> dict[str, Any]:
         elif act == "wifi_scan":
             res = subprocess.run(
                 "nmcli -f SSID,SIGNAL,SECURITY dev wifi list | head -n 12",
-                shell=True,
+                shell=True,  # nosec B602 - fixed string
                 capture_output=True,
                 text=True,
                 timeout=8,
@@ -102,7 +102,7 @@ def control_linux_hardware(action: str, value: str = "") -> dict[str, Any]:
         elif act == "bluetooth_status":
             res = subprocess.run(
                 "bluetoothctl show 2>/dev/null | grep -E 'Name|Powered|Discoverable'; bluetoothctl devices 2>/dev/null",
-                shell=True,
+                shell=True,  # nosec B602 - fixed string
                 capture_output=True,
                 text=True,
                 timeout=5,
