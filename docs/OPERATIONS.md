@@ -136,3 +136,17 @@ Catat `MainPID` WhatsApp sebelum dan sesudah deploy; nilainya **harus sama**.
 - Audit permission tersimpan di `permission_audit`; endpoint audit admin-only.
 - Dependency check CI memindai `requirements-lock.txt`; SBOM CycloneDX
   dihasilkan setiap run Code Quality.
+
+## 11. Higiene artefak build
+
+```bash
+# Dry-run: lihat ukuran __pycache__, cache pytest/mypy, htmlcov, site, target Rust
+./scripts/clean_artifacts.sh
+
+# Hapus setelah yakin
+./scripts/clean_artifacts.sh --apply
+```
+
+Script tidak pernah menyentuh `venv/`, `*.db`, `.env`, `storage/`, atau
+`sandbox_workspace/`. Menghapus `crates/alfa_accel/target` hanya membuang
+cache build Rust; build berikutnya akan lebih lama tetapi tetap berhasil.
