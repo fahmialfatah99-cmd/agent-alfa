@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Status | Draft |
+| Status | Draft (review kode selesai) |
 | Target | 7.0.0 |
 | Tanggal | 2026-12-01 |
 | Pemilik | Fahmi Alfatah |
@@ -16,11 +16,20 @@ ALFA OS saat ini adalah satu paket Python `alfa/` berisi ±98 ribu baris
 FastAPI, memory, swarm, integrasi, dan akselerator Rust. Semua kapabilitas
 berbagi siklus impor yang sama. Akibatnya:
 
-- import satu modul kecil dapat menarik dependensi berat;
-- tidak ada kontrak plugin yang stabil;
+- import satu modul kecil dapat menarik dependensi berat
+  (`import alfa.core` ± 453 ms, 875 modul, karena CLI dan Telegram diimpor
+  eager oleh `__init__`);
+- plugin dinamis sudah ada (`plugins/*.py` + `plugins/runner.py`), tetapi
+  belum punya manifest, `api_version`, entry point, atau lifecycle;
 - pemasangan untuk kebutuhan ringan (mis. hanya CLI) tetap berat;
 - perubahan pada satu kapabilitas berisiko menyentuh runtime;
 - tidak ada batas tegas antara "kernel" dan "produk".
+
+Review kode 2026-12-01 menemukan bahwa **96 dari 111** file `alfa/core` tidak
+mengimpor kapabilitas, dan hanya **1 impor level-modul** ke kapabilitas
+(`core/apex/__init__.py` → `memory`). Pemisahan kernel karena itu jauh lebih
+mungkin dari yang diasumsikan: yang perlu dibalik adalah 15 impor lazy, bukan
+seluruh 98 ribu baris. Detail dan keputusan ada di RFC-002.
 
 RFC ini menetapkan pemisahan **kernel runtime** dari **kapabilitas plugin**
 tanpa big-bang rewrite. Kode lama tetap dapat diimpor selama masa transisi
@@ -30,8 +39,9 @@ tanpa big-bang rewrite. Kode lama tetap dapat diimpor selama masa transisi
 
 1. **Coupling impor.** `alfa/core`, `alfa/tools`, `alfa/bot`, dan
    `alfa/dashboard` saling bergantung secara langsung.
-2. **Tidak ada kontrak plugin.** Menambah kapabilitas berarti menyunting
-   paket inti dan registry global.
+2. **Kontrak plugin implisit.** Loader `plugins/*.py` sudah ada, tetapi
+   menambah kapabilitas masih berarti menyunting paket inti dan registry
+   global; tidak ada manifest, versi API, atau lifecycle.
 3. **Distribusi monolitik.** `pip install alfa-ai` menarik seluruh stack
    (Playwright, browser-use, dashboard, media) meski pengguna hanya butuh CLI.
 4. **Batas keamanan kabur.** Tool berisiko tinggi berada di proses yang sama
@@ -55,7 +65,7 @@ tanpa big-bang rewrite. Kode lama tetap dapat diimpor selama masa transisi
 ## 4. Non-Goals
 
 - Rewrite penuh ke Rust.
-- Memindahkan seluruh 97,7 ribu baris dalam satu rilis.
+- Memindahkan seluruh 98 ribu baris dalam satu rilis.
 - Mengubah sesi atau perilaku WhatsApp.
 - Mengubah skema database secara destruktif.
 - Membuat marketplace plugin pada 7.0.
@@ -209,8 +219,11 @@ yang sudah didokumentasikan.
 ## 10. Metrik Keberhasilan
 
 - 0 siklus impor pada graf `alfa.kernel`.
-- Waktu import kernel < 300 ms di mesin referensi.
-- `pip install alfa-kernel` menarik < 20 dependensi langsung.
+- Waktu import kernel < 300 ms di mesin referensi. Baseline `alfa.core`
+  saat ini ± 453 ms karena `__init__` eager; item A0 di RFC-002 menurunkan
+  biaya ini sebelum kernel namespace diukur.
+- `pip install alfa-kernel` menarik < 20 dependensi langsung (setelah
+  pemisahan fisik di 7.1).
 - Plugin load < 1 detik per plugin.
 - 100% tool mutasi tercatat di evidence ledger.
 - Seluruh tes lama lulus tanpa perubahan perilaku.
@@ -236,10 +249,16 @@ yang sudah didokumentasikan.
 4. Apakah dashboard ikut kernel atau tetap kapabilitas opsional?
 5. Siapa yang memiliki kontrak `plugin_api` setelah 7.0?
 
+Kelima pertanyaan di atas sudah dijawab dan disetujui pada 2026-12-01;
+keputusan final ada di **RFC-002 §2**. RFC-002 juga memuat scope
+7.0.0-alpha dan kriteria penerimaannya.
+
 ## 13. Referensi
 
+- `docs/rfc/RFC-002-plugin-api-v1.md` — kontrak plugin dan scope alpha.
 - `docs/ARCHITECTURE.md` — peta repo dan service.
 - `docs/OPERATIONS.md` — health, backup, deploy.
 - `alfa/core/apex/` — lima pilar kognisi.
 - `alfa/tools/registry.py` — registry 245 tool.
 - `alfa/core/db/` — storage dan ledger saat ini.
+- `plugins/__init__.py`, `plugins/runner.py` — sistem plugin dinamis saat ini.
