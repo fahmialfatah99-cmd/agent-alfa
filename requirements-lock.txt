@@ -290,5 +290,5 @@ xmod==1.10.0
 xxhash==3.8.1
 yarl==1.24.5
 youtube-transcript-api==1.2.4
-zipp==4.1.0
+zipp==4.1.2
 zope.interface==8.6
