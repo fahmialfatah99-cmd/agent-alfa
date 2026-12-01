@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Status | Draft — menunggu persetujuan |
+| Status | Accepted — disetujui 2026-12-01 |
 | Target | 7.0.0-alpha |
 | Tanggal | 2026-12-01 |
 | Bergantung pada | RFC-001 |
@@ -25,7 +25,7 @@ sandbox default, dan belum menyentuh Memory v2/Swarm v2/local-first.
 
 ## 2. Keputusan atas Pertanyaan RFC-001
 
-| Pertanyaan RFC-001 | Keputusan yang diusulkan | Alasan |
+| Pertanyaan RFC-001 | Keputusan | Alasan |
 |---|---|---|
 | Nama paket: `alfa-kernel` terpisah atau namespace? | **Satu distribusi `alfa-ai`** untuk 7.0, dengan namespace `alfa.kernel` + `alfa.plugin_api`. Pemisahan fisik ditunda ke 7.1. | Entry point (`alfa`, `alfa-agent`, `alfa-mcp`) dan 3.389 tes tetap utuh; tidak ada churn packaging di alpha. |
 | Format manifest: TOML atau file root? | **Manifest Python** (`PluginManifest`) + entry point `[project.entry-points."alfa.plugins"]`. Tidak ada TOML plugin terpisah. | Sistem plugin dinamis yang sudah ada menulis satu file `.py`; TOML terpisah akan memutus self-evolution dan menambah dua sumber kebenaran. |
@@ -33,8 +33,8 @@ sandbox default, dan belum menyentuh Memory v2/Swarm v2/local-first.
 | Dashboard ikut kernel? | **Bukan kernel.** Dashboard adalah capability plugin. | Dashboard mengimpor 12 dari 15 paket kapabilitas; memasukkannya ke kernel akan membalik arah dependensi. |
 | Siapa pemilik `plugin_api`? | **Fahmi Alfatah**, perubahan breaking setelah 7.0 wajib melalui RFC baru. | Kontrak publik butuh satu pemilik yang jelas. |
 
-Keputusan di atas belum final sampai disetujui Fahmi. Setelah disetujui,
-RFC-001 §12 diperbarui dan RFC-002 naik status menjadi **Accepted**.
+Kelima keputusan di atas disetujui Fahmi pada 2026-12-01. RFC-001 §12
+diperbarui untuk menunjuk ke sini, dan RFC-002 berstatus **Accepted**.
 
 ## 3. Temuan Review Kode (2026-12-01)
 
@@ -308,7 +308,9 @@ Rollback:
 | Boundary gate terlalu ketat saat transisi | Alpha menegakkan level-modul; 15 impor lazy dicatat sebagai utang, bukan dilarang |
 | Fallback in-process tetap ada | Didokumentasikan sebagai known gap; hardening di 7.1 |
 
-## 11. Yang Perlu Disetujui Fahmi
+## 11. Keputusan yang Disetujui
+
+Disetujui Fahmi pada 2026-12-01:
 
 1. Satu distribusi `alfa-ai` di 7.0, pemisahan fisik di 7.1.
 2. Manifest Python + entry point, bukan TOML plugin terpisah.

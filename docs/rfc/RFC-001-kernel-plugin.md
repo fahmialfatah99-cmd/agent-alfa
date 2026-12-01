@@ -249,9 +249,9 @@ yang sudah didokumentasikan.
 4. Apakah dashboard ikut kernel atau tetap kapabilitas opsional?
 5. Siapa yang memiliki kontrak `plugin_api` setelah 7.0?
 
-Rekomendasi dan keputusan yang diusulkan untuk kelima pertanyaan di atas ada
-di **RFC-002 §2**. RFC-002 juga memuat scope 7.0.0-alpha dan kriteria
-penerimaannya.
+Kelima pertanyaan di atas sudah dijawab dan disetujui pada 2026-12-01;
+keputusan final ada di **RFC-002 §2**. RFC-002 juga memuat scope
+7.0.0-alpha dan kriteria penerimaannya.
 
 ## 13. Referensi
 
