@@ -186,7 +186,7 @@ pyasn1_modules==0.4.2
 PyAutoGUI==0.9.54
 pycparser==3.0
 pydantic==2.12.5
-pydantic_core==2.41.5
+pydantic_core==2.50.5
 pydantic-settings==2.15.0
 PyDispatcher==2.0.7
 pydub==0.25.1
