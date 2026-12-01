@@ -147,7 +147,7 @@ oauthlib==4.0.0
 odfpy==1.4.1
 olefile==0.47
 ollama==0.6.1
-onnxruntime==1.29.0
+onnxruntime==1.32.0
 openai==2.16.0
 opencv-python-headless==5.0.0.93
 openpyxl==3.1.5
