@@ -474,6 +474,7 @@ def main():
         "ask",
         "run",
         "config",
+        "doctor",
         "help",
         "--help",
         "-h",
@@ -507,6 +508,7 @@ Examples:
   python cli.py ask "Perbaiki fungsi ini" -f app.py   # Tanya cepat (one-shot)
   python cli.py run "pytest tests/"          # Jalankan shell command
   python cli.py config                       # Setup wizard (provider, model, API key)
+  python cli.py doctor                       # Periksa kesehatan instalasi
   python cli.py --stream                     # Mulai chat dengan streaming
         """,
     )
@@ -626,6 +628,14 @@ Examples:
         "command", type=str, help="Perintah shell yang akan dijalankan"
     )
 
+    # --- Subcommand: DOCTOR ---
+    doctor_parser = subparsers.add_parser(
+        "doctor", help="Periksa kesehatan instalasi dan dependensi"
+    )
+    doctor_parser.add_argument(
+        "--json", action="store_true", help="Output hasil dalam format JSON"
+    )
+
     # --- Subcommand: CONFIG ---
     config_parser = subparsers.add_parser(
         "config", help="Pengaturan konfigurasi provider & CLI"
@@ -635,6 +645,11 @@ Examples:
     )
 
     args = parser.parse_args()
+
+    if args.subcommand == "doctor":
+        from alfa.core.cli.doctor import run_doctor
+
+        sys.exit(run_doctor(json_output=args.json))
 
     if args.subcommand == "config":
         if args.show:
