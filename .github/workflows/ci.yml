@@ -25,6 +25,44 @@ jobs:
       - name: "Audit shell=True (wajib nosec B602 + budget)"
         run: python scripts/check_shell_true.py
 
+  lock:
+    name: Lock (resolve)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Resolve requirements-lock.txt
+        run: pip install --dry-run --no-input -r requirements-lock.txt
+
+  packaging:
+    name: Packaging (wheel smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build wheel
+        run: |
+          pip install --upgrade pip build
+          python -m build --wheel
+      - name: Verifikasi isi wheel
+        run: |
+          unzip -l dist/*.whl | grep -q "alfa/config/packs/default.json"
+          unzip -l dist/*.whl | grep -q "alfa/core/cli/doctor.py"
+      - name: Instal wheel di venv bersih
+        run: |
+          python -m venv /tmp/alfa-wheel
+          /tmp/alfa-wheel/bin/pip install --no-deps dist/*.whl
+          /tmp/alfa-wheel/bin/python -c "import alfa; print(alfa.__version__)"
+          /tmp/alfa-wheel/bin/python -c "from importlib.resources import files; assert files('alfa.config.packs').joinpath('default.json').is_file()"
+
   rust:
     name: Rust (fmt, clippy, test)
     runs-on: ubuntu-latest
@@ -76,8 +114,7 @@ jobs:
         # sehingga budget 0 gagal di CI padahal lokal hijau.
         run: pip install "google-genai==1.65.0" "mcp==1.30.0"
       - name: Run type checking on core modules
-        run: |
-          mypy --ignore-missing-imports alfa/ || echo "Type checking completed with warnings"
+        run: mypy --ignore-missing-imports alfa/
       - name: Enforce mypy error budget (must not grow)
         run: |
           count=$(mypy --ignore-missing-imports alfa/ 2>&1 | grep -c ": error:" || true)
@@ -192,6 +229,9 @@ jobs:
           cd crates/alfa_accel
           maturin build --release --out dist
           pip install --force-reinstall dist/*.whl
+      - name: Cek badge jumlah tes
+        if: matrix.python-version == '3.12'
+        run: python scripts/check_test_badge.py --check
       - name: Jalankan seluruh suite dengan coverage (threshold gate)
         # Diselaraskan dengan pyproject (55%); CI 3.12 terukur 78.72% per 2026-11-30.
         run: pytest -v --cov=alfa --cov=. --cov-report=xml --cov-report=html --cov-fail-under=55

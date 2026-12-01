@@ -192,6 +192,17 @@ jangan pernah me-restart `wa-sheets-bot.service`.
 
 Semua centang? **Bot siap pakai.** 🎉
 
+**Diagnosa cepat:**
+
+```bash
+venv/bin/python -m alfa doctor
+# atau, jika paket sudah di-install:
+alfa doctor --json
+```
+
+`doctor` memeriksa versi Python, database, secret, dependensi, config pack,
+disk, dan port. Exit code `1` berarti ada pemeriksaan yang gagal.
+
 ---
 
 ## 8. Mode Service 24/7
