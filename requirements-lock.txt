@@ -211,7 +211,7 @@ py-serializable==2.1.0
 PySocks==1.7.1
 py-spy==0.4.2
 pytest==9.1.1
-pytest-asyncio==1.4.0
+pytest-asyncio==1.5.0
 pytest-cov==7.1.0
 python3-xlib==0.15
 python-dateutil==2.9.0.post0
