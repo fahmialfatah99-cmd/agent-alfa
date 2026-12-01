@@ -54,7 +54,7 @@ jobs:
           fail_ci_if_error: false
       
       - name: Upload HTML coverage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-html
           path: htmlcov/
@@ -113,14 +113,14 @@ jobs:
         run: python scripts/generate_sbom.py --requirements requirements-lock.txt --output sbom.cdx.json
 
       - name: Upload SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sbom-cyclonedx
           path: sbom.cdx.json
           retention-days: 7
       
       - name: Upload security report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: security-scan-results
           path: bandit-report.json
@@ -147,7 +147,7 @@ jobs:
       
       - name: Upload dependency report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dependency-scan-results
           path: safety-report.json
