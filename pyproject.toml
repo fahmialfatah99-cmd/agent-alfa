@@ -108,6 +108,9 @@ alfa-mcp = "alfa.mcp.server:main"
 where = ["."]
 include = ["alfa*", "plugins*"]
 
+[tool.setuptools.package-data]
+"alfa.config.packs" = ["*.json"]
+
 [tool.black]
 line-length = 88
 target-version = ['py310', 'py311', 'py312']
