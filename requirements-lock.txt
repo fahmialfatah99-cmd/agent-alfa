@@ -159,7 +159,7 @@ packaging==26.3
 pandas==3.0.5
 paramiko==5.0.0
 parsel==1.11.0
-patchright==1.62.1
+patchright==1.64.4
 pathvalidate==3.3.1
 pdfminer.six==20260107
 pdfplumber==0.11.10
