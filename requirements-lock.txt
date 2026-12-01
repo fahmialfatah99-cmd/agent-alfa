@@ -215,7 +215,7 @@ pytest-cov==7.1.0
 python3-xlib==0.15
 python-dateutil==2.9.0.post0
 python-docx==1.2.0
-python-dotenv==1.2.2
+python-dotenv==1.2.4
 python-multipart==0.0.32
 python-pptx==1.0.2
 python-telegram-bot==22.8
