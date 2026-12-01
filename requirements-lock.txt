@@ -253,7 +253,7 @@ socksio==1.0.0
 sortedcontainers==2.4.0
 soupsieve==2.9.2
 SpeechRecognition==3.17.0
-SQLAlchemy==2.0.52
+SQLAlchemy==2.1.9
 sse-starlette==3.4.8
 standard-aifc==3.13.0
 standard-chunk==3.13.0
