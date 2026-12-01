@@ -165,13 +165,43 @@ class TestMainLauncher:
 
 
 class TestErrorHandler:
-    """Tes error handler ``_on_error`` (defined inside main())."""
+    """Tes error handler ``_on_error`` pada modul telegram_bot."""
 
-    # _on_error is a local function inside main(), cannot test directly
-    # These tests are placeholders for future extraction
-    def test_on_error_placeholder(self):
-        """_on_error testing requires extracting it to module level."""
-        assert True
+    @pytest.mark.asyncio
+    async def test_polling_network_error_logs_warning_only(self, caplog, monkeypatch):
+        """Polling NetworkError saat update=None cukup warning tanpa traceback error."""
+        from telegram.error import NetworkError
+
+        send_mock = AsyncMock()
+        monkeypatch.setattr(tg_bot, "safe_send_message", send_mock)
+
+        ctx = MagicMock()
+        ctx.error = NetworkError("httpx.ReadError:")
+
+        with caplog.at_level("WARNING", logger="TelegramAIAgent"):
+            await tg_bot._on_error(None, ctx)
+
+        assert any(r.levelname == "WARNING" for r in caplog.records)
+        assert not any(r.levelname == "ERROR" for r in caplog.records)
+        send_mock.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_update_error_notifies_chat(self, caplog, monkeypatch):
+        """Error saat memproses update tetap mencatat ERROR dan memberi tahu chat."""
+        send_mock = AsyncMock()
+        monkeypatch.setattr(tg_bot, "safe_send_message", send_mock)
+
+        update = MagicMock()
+        update.effective_chat = MagicMock(id=12345)
+        ctx = MagicMock()
+        ctx.error = RuntimeError("boom")
+
+        with caplog.at_level("ERROR", logger="TelegramAIAgent"):
+            await tg_bot._on_error(update, ctx)
+
+        assert any(r.levelname == "ERROR" for r in caplog.records)
+        send_mock.assert_awaited_once()
+        assert send_mock.await_args.args[1] == 12345
 
 
 class TestNotificationPort:

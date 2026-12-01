@@ -85,6 +85,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Diperbaiki
 
+- **Simpan agent tidak lagi menghapus tautan API key** (`static/js/app.js`):
+  modal agent mengirim `api_key_id: null` ketika dropdown kunci belum dimuat
+  atau tidak diubah, sehingga key yang sudah tertaut terhapus setiap kali agent
+  disimpan. Pilihan key kini dipertahankan bila dropdown tidak disentuh, daftar
+  agent di-refresh setelah simpan otak utama/hapus key, dan ganti key dalam
+  provider yang sama tidak mereset model ke alias default yang tidak valid.
+- **Fallback model saat genai mengembalikan error HTTP** (`alfa/bot/turn_executor.py`):
+  loop kandidat model hanya menangkap `sqlite3.Error`/`RuntimeError`/`ValueError`/
+  `TypeError`, sehingga `google.genai.errors.ClientError` (mis. 404 model
+  `antigravity` di jalur Gemini) lolos dan mematikan seluruh rantai fallback —
+  bot berhenti membalas tanpa pesan. Handler kini memakai `_TURN_EXEC_ERR`
+  yang sudah menyertakan `genai.errors.APIError`; kandidat berikutnya tetap
+  dicoba dan pesan error terakhir tetap dikirim bila semua gagal.
 - **Pembacaan spreadsheet ID dari database** (`alfa/integrations/google_sheets.py`):
   query `system_settings` memakai `ORDER BY id` padahal tabel hanya punya
   `key`/`value`, sehingga konfigurasi dari dashboard selalu jatuh ke default.

@@ -311,6 +311,7 @@ export async function saveMainBrain() {
         const data = await res.json();
         if (data.status === 'success') {
             showToast(`Otak utama: ${data.main_brain.provider} · ${data.main_brain.model}`, 'success');
+            await fetchAgents();
             fetchSettings();
         } else {
             showToast(data.message || data.detail || 'Gagal.', 'error');
@@ -2156,6 +2157,8 @@ let allMeetingsData = [];
 let allKeysData = [];
 let modelsCatalog = {};
 let activeTestingAgentId = null;
+let agentKeySourceTouched = false;
+let agentOriginalKeyId = null;
 
 async function fetchModelsCatalog() {
     try {
@@ -2763,12 +2766,20 @@ async function populateAgentKeySources(selectedKeyId = null) {
 }
 
 export function onAgentKeySourceChange() {
+    agentKeySourceTouched = true;
     const keySourceVal = document.getElementById('agent-key-source-select').value;
     if (keySourceVal !== 'default') {
         const keyObj = allKeysData.find(k => Number(k.id) === Number(keySourceVal));
         if (keyObj) {
-            document.getElementById('agent-provider-input').value = keyObj.provider;
-            onAgentProviderChange(keyObj.default_model);
+            const providerEl = document.getElementById('agent-provider-input');
+            const modelSel = document.getElementById('agent-model-select');
+            const providerChanged = providerEl.value !== keyObj.provider;
+            providerEl.value = keyObj.provider;
+            // Ganti key dalam provider yang sama tidak boleh mereset model;
+            // default_model key bisa berupa alias yang tidak valid.
+            if (providerChanged || !modelSel?.value) {
+                onAgentProviderChange(keyObj.default_model);
+            }
         }
     }
 }
@@ -2792,27 +2803,26 @@ export function onAgentModelSelectChange() {
 }
 
 export function openAgentModal(agentId = null) {
-    populateAgentKeySources();
+    const agent = agentId ? allAgentsData.find(x => x.id === agentId) : null;
+    agentKeySourceTouched = false;
+    agentOriginalKeyId = agent ? (agent.api_key_id ?? null) : null;
+    populateAgentKeySources(agentOriginalKeyId);
     const titleEl = document.getElementById('agent-modal-title');
     const editIdEl = document.getElementById('agent-edit-id');
 
-    if (agentId) {
-        const a = allAgentsData.find(x => x.id === agentId);
-        if (a) {
-            editIdEl.value = a.id;
-            titleEl.innerText = `✏️ EDIT KONFIGURASI AGENT: ${a.name}`;
-            document.getElementById('agent-name-input').value = a.name;
-            document.getElementById('agent-role-input').value = a.role;
-            document.getElementById('agent-emoji-input').value = a.avatar_emoji || '🤖';
-            document.getElementById('agent-color-input').value = a.color_theme || 'cyan';
-            document.getElementById('agent-persona-input').value = a.persona || '';
-            document.getElementById('agent-sysprompt-input').value = a.system_instruction || '';
+    if (agent) {
+        editIdEl.value = agent.id;
+        titleEl.innerText = `✏️ EDIT KONFIGURASI AGENT: ${agent.name}`;
+        document.getElementById('agent-name-input').value = agent.name;
+        document.getElementById('agent-role-input').value = agent.role;
+        document.getElementById('agent-emoji-input').value = agent.avatar_emoji || '🤖';
+        document.getElementById('agent-color-input').value = agent.color_theme || 'cyan';
+        document.getElementById('agent-persona-input').value = agent.persona || '';
+        document.getElementById('agent-sysprompt-input').value = agent.system_instruction || '';
 
-            populateAgentKeySources(a.api_key_id);
-            document.getElementById('agent-provider-input').value = a.provider || 'gemini';
-            onAgentProviderChange(a.model);
-        }
-    } else {
+        document.getElementById('agent-provider-input').value = agent.provider || 'gemini';
+        onAgentProviderChange(agent.model);
+    } else if (!agentId) {
         editIdEl.value = '';
         titleEl.innerText = 'KONFIGURASI AI AGENT BARU';
         document.getElementById('agent-name-input').value = '';
@@ -2842,7 +2852,10 @@ export async function saveCustomAgentForm(e) {
     const customModel = document.getElementById('agent-model-custom').value.trim();
     const finalModel = (modelSel === '__custom__') ? customModel : modelSel;
     const keySourceVal = document.getElementById('agent-key-source-select').value;
-    const apiKeyId = (keySourceVal === 'default') ? null : Number(keySourceVal);
+    // Jangan hapus tautan key hanya karena dropdown belum dimuat/berubah.
+    const apiKeyId = agentKeySourceTouched
+        ? ((keySourceVal === 'default') ? null : Number(keySourceVal))
+        : (agentOriginalKeyId ?? null);
 
     const payload = {
         name: document.getElementById('agent-name-input').value.trim(),
@@ -4148,6 +4161,7 @@ export async function deleteKey(id, name) {
         const res = await fetch(`/api/keys/${id}`, { method: 'DELETE' });
         showToast(`API Key '${name}' dihapus`, 'info');
         fetchKeys();
+        fetchAgents();
     } catch (err) {
         showToast(`Gagal hapus: ${err.message}`, 'error');
     }

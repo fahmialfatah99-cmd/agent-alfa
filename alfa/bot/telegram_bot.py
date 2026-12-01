@@ -21,7 +21,7 @@ import sqlite3
 import sys
 
 from telegram import Update
-from telegram.error import TelegramError
+from telegram.error import NetworkError, TelegramError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -294,6 +294,24 @@ async def post_shutdown(application: Application):
     _proactive_tasks.clear()
 
 
+async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Global Telegram error handler; ringkas log untuk polling NetworkError."""
+    if update is None and isinstance(context.error, NetworkError):
+        logger.warning("Telegram polling network hiccup (retrying): %s", context.error)
+        return
+    logger.error("Exception while handling an update:", exc_info=context.error)
+    chat = getattr(update, "effective_chat", None)
+    if chat is not None:
+        try:
+            await safe_send_message(
+                context,
+                chat.id,
+                f"⚠️ Terjadi kendala saat memproses permintaan:\n`{context.error}`",
+            )
+        except (TelegramError, OSError):
+            pass
+
+
 def main():
     """Main application launcher."""
     from alfa.core.security_boot_guard import check_runtime_security
@@ -400,18 +418,6 @@ def main():
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message)
     )
-
-    async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
-        logger.error("Exception while handling an update:", exc_info=context.error)
-        if hasattr(update, "effective_chat") and getattr(update, "effective_chat", None):
-            try:
-                await safe_send_message(
-                    context,
-                    update.effective_chat.id,
-                    f"⚠️ Terjadi kendala saat memproses permintaan:\n`{context.error}`",
-                )
-            except (TelegramError, OSError):
-                pass
 
     application.add_error_handler(_on_error)
 

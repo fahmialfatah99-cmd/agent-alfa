@@ -454,6 +454,39 @@ class TestFallbacks:
         assert env.db.saved[-1][1] == "model"
         assert env.db.saved[-1][2].startswith("❌")
 
+    async def test_genai_404_falls_back_to_next_model(self, env, monkeypatch):
+        """404 model (genai ClientError) tidak boleh mematikan rantai fallback."""
+        from google.genai.errors import ClientError
+
+        monkeypatch.setattr(
+            "alfa.core.brain.model_router.route_candidate_models",
+            lambda **_kw: ["antigravity", "gemini-test"],
+        )
+        monkeypatch.setattr(
+            "alfa.core.brain.circuit_breaker.mark_model_exhausted",
+            lambda *_a, **_k: None,
+        )
+
+        async def handler(model, _contents, _config):
+            if model == "antigravity":
+                raise ClientError(
+                    404,
+                    {
+                        "error": {
+                            "code": 404,
+                            "message": "models/antigravity is not found",
+                            "status": "NOT_FOUND",
+                        }
+                    },
+                    None,
+                )
+            return _response("sukses di kandidat berikutnya")
+
+        env.models.handler = handler
+        reply = await te._run_agent_turn_impl(42, "halo", chat_id=99)
+        assert reply == "sukses di kandidat berikutnya"
+        assert [c["model"] for c in env.models.calls] == ["antigravity", "gemini-test"]
+
     async def test_429_marks_circuit_breaker(self, env, monkeypatch):
         monkeypatch.setattr(
             "alfa.core.brain.model_router.route_candidate_models",

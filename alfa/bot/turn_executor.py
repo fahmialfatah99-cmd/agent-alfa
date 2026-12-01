@@ -81,9 +81,6 @@ _TE_GATE_ERR = (RuntimeError, ValueError, TypeError, asyncio.TimeoutError, OSErr
 #: Error realistis untuk streaming & pemanggilan tool.
 _TE_STREAM_ERR = (RuntimeError, ValueError, TypeError, KeyError, asyncio.TimeoutError, OSError)
 
-#: Error realistis untuk menyimpan riwayat.
-_TE_DB_ERR = (sqlite3.Error, RuntimeError, ValueError, TypeError)
-
 #: Error realistis untuk pencatatan durable task (selalu fail-soft).
 _TE_DURABLE_ERR = (
     sqlite3.Error,
@@ -737,7 +734,7 @@ async def _run_agent_turn_impl(
                 await _db.save_chat_message(user_id, "model", reply_text)
             return str(reply_text)
 
-        except _TE_DB_ERR as e:
+        except _TURN_EXEC_ERR as e:
             logger.warning(f"Model {model_name} failed: {e}. Trying next candidate...")
             last_error = e
             err_msg = str(e)

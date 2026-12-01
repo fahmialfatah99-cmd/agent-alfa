@@ -11,7 +11,7 @@ Menggunakan ``SequentialTaskGroup`` harness untuk deterministik.
 """
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -374,7 +374,7 @@ class TestCheckpointIntegration:
     async def test_checkpoint_saved_on_each_step(self, monkeypatch):
         """Checkpoint saved after each step when available."""
         mock_checkpoint = MagicMock()
-        mock_checkpoint.save = AsyncMock()
+        mock_checkpoint.save = MagicMock()
 
         # Need to return proper step_result with agent_name
         async def mock_execute_step(*args, **kwargs):
@@ -392,9 +392,6 @@ class TestCheckpointIntegration:
         monkeypatch.setattr(parallel_mod, "_record_step_error", MagicMock())
         monkeypatch.setattr(parallel_mod, "_build_task_desc", MagicMock(return_value="task"))
         monkeypatch.setattr(parallel_mod, "_set_state", MagicMock())
-        monkeypatch.setattr(parallel_mod, "_swarm_checkpoint", lambda: mock_checkpoint)
-        monkeypatch.setattr(parallel_mod, "_record_step_error", MagicMock())
-        monkeypatch.setattr(parallel_mod, "_build_task_desc", MagicMock(return_value="task"))
 
         execution_steps = []
 

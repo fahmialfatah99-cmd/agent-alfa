@@ -1,17 +1,14 @@
-"""Ekstraksi triple结 relasi via LLM (Gemini)."""
+"""Ekstraksi triple relasi via LLM (Gemini)."""
 from __future__ import annotations
 
 import logging
 import os
 import re
-import sqlite3
 from typing import Any
 
 from alfa.memory.graph_rag._db import normalize_entity_name
 
 logger = logging.getLogger(__name__)
-
-_GRAG_DB_ERR = (sqlite3.Error, RuntimeError, ValueError, TypeError, KeyError)
 
 def _get_gemini_client(api_key: str | None = None) -> Any:
     """Inisialisasi klien google.genai secara aman (fallback None di CI/offline)."""
@@ -74,6 +71,6 @@ def extract_triples_with_llm(
                         results.append((src, rel, tgt, ev[:200]))
             if results:
                 return results
-    except _GRAG_DB_ERR as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         logger.debug("LLM Graph extraction fallback to regex: %s", exc)
     return []
