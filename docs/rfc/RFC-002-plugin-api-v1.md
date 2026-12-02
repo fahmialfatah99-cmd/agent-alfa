@@ -290,6 +290,10 @@ default-on, atau perubahan skema database.
 | PR-C | A3 registry/adapter + A4 evidence | Sedang — hanya aktif dengan feature flag |
 | PR-D | A5 doctor + A6 docs + A7 gate | Rendah |
 
+Status implementasi (2026-12-02): PR-A (#28), PR-B (#29/#30), PR-C
+(#31/#32), dan PR-D (#33) sudah merge. Scope A0–A7 selesai; pemisahan
+distribusi fisik dan container default-on tetap ditunda ke 7.1.
+
 Rollback:
 
 - `ALFA_KERNEL_PLUGINS=0` mengembalikan jalur lama.
