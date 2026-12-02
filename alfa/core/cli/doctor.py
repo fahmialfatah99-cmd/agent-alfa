@@ -16,7 +16,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 Status = Literal["pass", "warn", "fail"]
 
@@ -31,6 +31,7 @@ _OPTIONAL_MODULES = (
     "alfa_accel",
 )
 _PORTS = (8080, 3000)
+_LEGACY_PLUGIN_EXCLUDES = frozenset({"__init__.py", "runner.py"})
 
 
 @dataclass(frozen=True)
@@ -181,6 +182,81 @@ def check_config_packs() -> Check:
     return _make("Config pack", "pass", f"{len(names)} pack: {', '.join(names)}")
 
 
+def _count_legacy_plugins(directory: Path | None = None) -> int:
+    """Hitung file plugin lama tanpa mengimpornya (read-only)."""
+    target = directory or (Path(__file__).resolve().parents[3] / "plugins")
+    try:
+        return sum(
+            1
+            for path in target.glob("*.py")
+            if path.name not in _LEGACY_PLUGIN_EXCLUDES
+            and not path.name.startswith("_")
+        )
+    except OSError:
+        return 0
+
+
+def check_plugins(
+    registry: Any | None = None,
+    plugin_dir: Path | None = None,
+) -> Check:
+    """Ringkas plugin kernel/legacy tanpa memulai plugin atau mencetak secret.
+
+    Saat ``ALFA_KERNEL_PLUGINS=0`` (default), registry kernel tidak diaktifkan
+    dan hanya jumlah file plugin legacy yang dilaporkan. Saat aktif, doctor
+    melakukan discovery entry point (tanpa ``start``) lalu merangkum state dan
+    health yang sudah tercatat.
+    """
+    try:
+        from alfa.kernel import PLUGIN_API_VERSION
+        from alfa.kernel.plugins import PluginRegistry, kernel_plugins_enabled
+    except (ImportError, AttributeError, ValueError) as exc:
+        return _make("Plugin", "warn", f"kernel plugin tidak tersedia: {exc}")
+
+    legacy = _count_legacy_plugins(plugin_dir)
+    if not kernel_plugins_enabled():
+        return _make(
+            "Plugin",
+            "pass",
+            f"API v{PLUGIN_API_VERSION}; registry kernel nonaktif "
+            f"(ALFA_KERNEL_PLUGINS=0); {legacy} plugin legacy terdeteksi",
+        )
+
+    active = registry if registry is not None else PluginRegistry()
+    try:
+        active.discover_entry_points()
+    except (
+        ImportError,
+        AttributeError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        return _make("Plugin", "warn", f"discovery gagal: {type(exc).__name__}")
+
+    snapshot = active.snapshot()
+    states: dict[str, int] = {}
+    healths: dict[str, int] = {}
+    for item in snapshot:
+        state = str(item.get("state") or "unknown")
+        states[state] = states.get(state, 0) + 1
+        health = str(item.get("health") or "belum-dicek")
+        healths[health] = healths.get(health, 0) + 1
+    failed = states.get("failed", 0)
+    state_text = ", ".join(f"{key}={value}" for key, value in sorted(states.items()))
+    health_text = ", ".join(
+        f"{key}={value}" for key, value in sorted(healths.items())
+    )
+    return _make(
+        "Plugin",
+        "warn" if failed else "pass",
+        f"{len(snapshot)} plugin entry point + {legacy} legacy, "
+        f"API v{PLUGIN_API_VERSION}; state: {state_text or 'kosong'}; "
+        f"health: {health_text or 'kosong'}",
+    )
+
+
 def collect_checks(
     root: Path | None = None, env: Mapping[str, str] | None = None
 ) -> list[Check]:
@@ -194,6 +270,7 @@ def collect_checks(
         check_env(env, _secret_key_names()),
         check_optional_modules(),
         check_config_packs(),
+        check_plugins(),
         check_disk(root),
         *(check_port(port) for port in _PORTS),
     ]

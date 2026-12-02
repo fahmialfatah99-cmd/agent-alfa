@@ -149,6 +149,7 @@ All PRs must pass:
 - ✅ Lint budget & silent-exception check
 - ✅ Test badge sinkron dengan koleksi pytest
 - ✅ Import budget core + kernel (tanpa `telegram`/`requests`/CLI)
+- ✅ Batas kernel: 0 impor kapabilitas level-modul di `alfa/kernel` + `alfa/plugin_api`
 
 ### Release Criteria
 
