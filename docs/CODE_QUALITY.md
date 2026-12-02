@@ -148,7 +148,7 @@ All PRs must pass:
 - ✅ Docs strict (`mkdocs build --strict`)
 - ✅ Lint budget & silent-exception check
 - ✅ Test badge sinkron dengan koleksi pytest
-- ✅ Import budget kernel (tanpa `telegram`/`requests`/CLI)
+- ✅ Import budget core + kernel (tanpa `telegram`/`requests`/CLI)
 
 ### Release Criteria
 
