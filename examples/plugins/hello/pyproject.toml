@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alfa-plugin-hello"
+version = "1.0.0"
+description = "Contoh plugin ALFA Plugin API v1"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.entry-points."alfa.plugins"]
+hello = "alfa_hello:HelloPlugin"
+
+[tool.setuptools]
+py-modules = ["alfa_hello"]

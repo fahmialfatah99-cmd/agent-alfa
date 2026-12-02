@@ -39,6 +39,7 @@ nav:
       - Peta File & Runbook: ARCHITECTURE.md
       - RFC-001 Kernel/Plugin: rfc/RFC-001-kernel-plugin.md
       - RFC-002 Plugin API v1: rfc/RFC-002-plugin-api-v1.md
+      - Plugin API v1: PLUGIN_API.md
   - Config Pack: CONFIG_PACKS.md
   - Keamanan: security.md
   - Operasi: OPERATIONS.md

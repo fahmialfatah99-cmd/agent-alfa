@@ -235,6 +235,9 @@ jobs:
       - name: Cek budget import kernel
         if: matrix.python-version == '3.12'
         run: python scripts/check_import_budget.py --module alfa.kernel --max-ms 1000
+      - name: Cek batas kernel
+        if: matrix.python-version == '3.12'
+        run: python scripts/check_kernel_boundary.py
       - name: Cek badge jumlah tes
         if: matrix.python-version == '3.12'
         run: python scripts/check_test_badge.py --check

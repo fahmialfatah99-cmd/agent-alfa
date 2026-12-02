@@ -91,6 +91,89 @@ def test_check_optional_modules_returns_status():
     assert result.status in {"pass", "warn"}
 
 
+def test_check_plugins_default_reports_legacy_count(monkeypatch, tmp_path):
+    monkeypatch.delenv("ALFA_KERNEL_PLUGINS", raising=False)
+    for name in ("satu.py", "dua.py", "__init__.py", "runner.py", "_private.py"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+
+    result = doctor.check_plugins(plugin_dir=tmp_path)
+
+    assert result.status == "pass"
+    assert "API v1" in result.detail
+    assert "nonaktif" in result.detail
+    assert "2 plugin legacy" in result.detail
+
+
+def test_check_plugins_enabled_summarizes_state_and_health(monkeypatch, tmp_path):
+    monkeypatch.setenv("ALFA_KERNEL_PLUGINS", "1")
+
+    class FakeRegistry:
+        def discover_entry_points(self):
+            return []
+
+        def snapshot(self):
+            return [
+                {"state": "running", "health": "ok"},
+                {"state": "failed", "health": "failed"},
+                {"state": "validated", "health": ""},
+            ]
+
+    result = doctor.check_plugins(registry=FakeRegistry(), plugin_dir=tmp_path)
+
+    assert result.status == "warn"
+    assert "3 plugin entry point" in result.detail
+    assert "API v1" in result.detail
+    assert "failed=1" in result.detail
+    assert "ok=1" in result.detail
+    assert "belum-dicek=1" in result.detail
+
+
+def test_check_plugins_discovery_error_is_warn(monkeypatch, tmp_path):
+    monkeypatch.setenv("ALFA_KERNEL_PLUGINS", "1")
+
+    class BrokenRegistry:
+        def discover_entry_points(self):
+            msg = "discovery boom"
+            raise RuntimeError(msg)
+
+    result = doctor.check_plugins(registry=BrokenRegistry(), plugin_dir=tmp_path)
+
+    assert result.status == "warn"
+    assert "RuntimeError" in result.detail
+
+
+def test_check_plugins_never_prints_health_detail(monkeypatch, tmp_path):
+    monkeypatch.setenv("ALFA_KERNEL_PLUGINS", "1")
+
+    class LeakyRegistry:
+        def discover_entry_points(self):
+            return []
+
+        def snapshot(self):
+            return [
+                {
+                    "state": "failed",
+                    "health": "failed",
+                    "health_detail": "api_key=rahasia-sekali",
+                }
+            ]
+
+    result = doctor.check_plugins(registry=LeakyRegistry(), plugin_dir=tmp_path)
+
+    assert "rahasia-sekali" not in result.detail
+    assert "failed=1" in result.detail
+
+
+def test_collect_checks_includes_plugin_info(monkeypatch, tmp_path):
+    monkeypatch.delenv("ALFA_KERNEL_PLUGINS", raising=False)
+
+    checks = doctor.collect_checks(root=tmp_path, env={})
+
+    plugin_checks = [check for check in checks if check.name == "Plugin"]
+    assert len(plugin_checks) == 1
+    assert "API v1" in plugin_checks[0].detail
+
+
 def test_run_doctor_json_reports_summary(monkeypatch, capsys):
     checks = [
         doctor.Check("Python", "pass", "3.14.4"),
