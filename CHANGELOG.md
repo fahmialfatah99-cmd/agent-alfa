@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Ditambahkan
 
+- **7.0.0-alpha — Sovereign Runtime foundation (RFC-002)**:
+  - `alfa.plugin_api` v1: manifest, health, state, context, protocol, error,
+    dan validator; hanya bergantung pada stdlib.
+  - Namespace `alfa.kernel` sebagai permukaan impor stabil untuk kontrak
+    plugin, config, runtime context, permission, evidence, dan durable task.
+  - Registry plugin + adapter legacy di balik `ALFA_KERNEL_PLUGINS=1`:
+    discovery entry point `alfa.plugins`, lifecycle aman, stop berurutan
+    terbalik dengan timeout, dan snapshot tanpa secret.
+  - Event lifecycle plugin (`plugin_start`/`plugin_stop`/`plugin_failed`)
+    tercatat di evidence ledger tanpa migrasi skema.
+  - `alfa doctor` menampilkan jumlah plugin, API version, state, dan health.
+  - Dokumentasi `docs/PLUGIN_API.md` + contoh `examples/plugins/hello/`.
+  - Gate CI batas kernel (`scripts/check_kernel_boundary.py`) dan import
+    budget `alfa.core`/`alfa.kernel`; lazy import menurunkan cold-start.
 - **Hardening integrasi Rust `alfa_accel`** (`crates/alfa_accel/`, CI, Docker):
   - Gate CI baru `rust` menjalankan `cargo fmt --check`,
     `cargo clippy --all-targets -- -D warnings`, dan `cargo test --release`.

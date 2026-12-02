@@ -169,6 +169,8 @@ hello = "alfa_hello:HelloPlugin"
 
 - Alpha belum memisahkan distribusi fisik `alfa-kernel`; semua masih dalam
   paket `alfa-ai`.
+- Belum ada implementasi `PluginContext` produksi di alpha; registry
+  menerima context dari pemanggil/embedder.
 - Container isolation belum default-on. Plugin berjalan di proses kernel.
 - Belum ada hot reload, marketplace, signature audit trail, atau sandbox
   jaringan khusus plugin.
