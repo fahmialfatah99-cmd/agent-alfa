@@ -244,7 +244,7 @@ class LegacyFunctionPlugin:
 
 | ID | Deliverable | File utama | Kriteria selesai |
 |---|---|---|---|
-| A0 | Lazy `__init__` + import budget | `alfa/core/__init__.py`, `alfa/core/perm/__init__.py`, `scripts/check_kernel_import.py` | `import alfa.core` tidak menarik `telegram`/`requests`/`alfa.core.cli`; `import alfa.kernel` < 300 ms di mesin referensi |
+| A0 | Lazy `__init__` + import budget | `alfa/core/__init__.py`, `alfa/core/perm/__init__.py`, `scripts/check_import_budget.py` | `import alfa.core` tidak menarik `telegram`/`requests`/`alfa.core.cli`; `import alfa.kernel` < 300 ms di mesin referensi |
 | A1 | Paket `alfa/plugin_api` | `alfa/plugin_api/__init__.py` | Protocol, manifest, health, error, validator + unit test |
 | A2 | Namespace `alfa/kernel` | `alfa/kernel/__init__.py` | Re-export hanya modul stabil; tidak mengimpor kapabilitas |
 | A3 | Registry + adapter | `alfa/kernel/plugins.py` | Entry point discovery + `LegacyFunctionPlugin`; feature flag |

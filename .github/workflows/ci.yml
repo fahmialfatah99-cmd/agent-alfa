@@ -229,6 +229,9 @@ jobs:
           cd crates/alfa_accel
           maturin build --release --out dist
           pip install --force-reinstall dist/*.whl
+      - name: Cek budget import kernel
+        if: matrix.python-version == '3.12'
+        run: python scripts/check_import_budget.py --module alfa.core --max-ms 1000
       - name: Cek badge jumlah tes
         if: matrix.python-version == '3.12'
         run: python scripts/check_test_badge.py --check
