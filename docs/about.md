@@ -6,7 +6,7 @@
 
 ![ALFA Sovereign AI](https://img.shields.io/badge/ALFA%20OS-Level%205%2B%20Cognitive%20Apex-06B6D4?style=for-the-badge&logo=probot&logoColor=white)
 [![CI](https://github.com/fahmialfatah99-cmd/agent-alfa/actions/workflows/ci.yml/badge.svg)](https://github.com/fahmialfatah99-cmd/agent-alfa/actions/workflows/ci.yml)
-![Tests Passing](https://img.shields.io/badge/Tests-3480%20Collected-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests Passing](https://img.shields.io/badge/Tests-3504%20Collected-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)
 ![Neuro Symbolic](https://img.shields.io/badge/Hallucination%20Guard-Neuro--Symbolic%20AST%20Prover-F59E0B?style=for-the-badge)
 ![Cross Platform](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-8B5CF6?style=for-the-badge&logo=linux&logoColor=white)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue?style=for-the-badge&logo=python&logoColor=white)
@@ -34,7 +34,7 @@ Semua angka di bawah dapat direproduksi di mesin ini.
 
 | Aspek | Angka | Cara verifikasi |
 |---|---|---|
-| Test | **3480 collected** | `venv/bin/pytest --collect-only -q` |
+| Test | **3504 collected** | `venv/bin/pytest --collect-only -q` |
 | Coverage | **79,24%** (gate repo 55%) | `pytest --cov=alfa --cov=.` |
 | Type safety | `mypy` **0 issue** di 354 file | `venv/bin/mypy alfa` |
 | Lint | `ruff` **bersih** (gate CI) | `venv/bin/ruff check .` |

@@ -10,6 +10,10 @@ Mode diatur lewat ``ALFA_EVIDENCE_LEDGER``:
 - ``off``    — tidak mencatat apa pun.
 - ``shadow`` — mencatat bukti, TIDAK mengubah balasan (default).
 - ``on``     — mencatat bukti dan menambahkan blok bukti ke balasan.
+
+Selain bukti tool, ledger mencatat event lifecycle plugin
+(``plugin_start``/``plugin_stop``/``plugin_failed``) lewat
+:func:`record_plugin_event` tanpa migrasi skema.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ import logging
 import os
 import sqlite3
 import threading
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -80,6 +85,9 @@ _MUTATION_TOOLS = frozenset(
         "send_whatsapp_message",
     }
 )
+
+#: Event lifecycle plugin yang boleh masuk ledger.
+_PLUGIN_EVENTS = frozenset({"plugin_start", "plugin_stop", "plugin_failed"})
 
 #: Key output/argumen yang menunjuk ke artefak file.
 _PATH_KEYS = frozenset(
@@ -470,6 +478,84 @@ def record_tool_evidence(
         logger.debug("Pencatatan evidence tool '%s' gagal: %s", tool, exc)
         return []
     return rows
+
+
+def record_plugin_event(
+    event: str,
+    *,
+    plugin: str,
+    status: str = "success",
+    detail: str | Mapping[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Catat satu event lifecycle plugin ke ledger. Selalu fail-soft.
+
+    Hanya ``plugin_start``, ``plugin_stop``, dan ``plugin_failed`` yang
+    diterima. Baris ditulis dengan ``tool=plugin:<nama>`` dan ``action``
+    berisi nama event, memakai kolom ledger yang sudah ada tanpa migrasi.
+    ``detail`` diringkas dan diredaksi sebelum disimpan.
+    """
+    mode = ledger_mode()
+    name = str(plugin or "").strip()
+    if mode == "off" or not name:
+        return None
+    if not isinstance(event, str) or event not in _PLUGIN_EVENTS:
+        return None
+    try:
+        if detail is None:
+            detail_text = ""
+        elif isinstance(detail, Mapping):
+            detail_text = json.dumps(detail, ensure_ascii=False, default=str)
+        else:
+            detail_text = str(detail)
+        excerpt = redact_sensitive(detail_text, limit=_EXCERPT_LIMIT)
+        resolved_status = str(status or "success").strip().lower()
+        if resolved_status not in {"success", "error", "preview", "failed"}:
+            resolved_status = "success"
+
+        turn_id = get_current_turn_id()
+        chat_id = get_current_chat_id()
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        tool = f"plugin:{name}"[:128]
+        meta = {
+            "plugin": name,
+            "event": event,
+            "mode": mode,
+            "detail": excerpt,
+        }
+        with get_sync_db() as conn:
+            _ensure_table(conn)
+            conn.execute(
+                _sql(_SQL_INSERT),
+                (
+                    turn_id,
+                    int(chat_id or 0),
+                    tool,
+                    event,
+                    resolved_status,
+                    "",
+                    "",
+                    0,
+                    excerpt,
+                    json.dumps(meta, ensure_ascii=False),
+                    now,
+                ),
+            )
+            _maybe_prune(conn)
+            conn.commit()
+        logger.debug("plugin evidence: %s %s status=%s", name, event, resolved_status)
+    except _EVIDENCE_ERR as exc:
+        logger.debug("Pencatatan evidence plugin '%s' gagal: %s", name, exc)
+        return None
+    return {
+        "turn_id": turn_id,
+        "chat_id": int(chat_id or 0),
+        "tool": tool,
+        "action": event,
+        "status": resolved_status,
+        "excerpt": excerpt,
+        "meta": meta,
+        "created_at": now,
+    }
 
 
 def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:

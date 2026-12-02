@@ -23,6 +23,12 @@ from alfa.plugin_api import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _disable_evidence_ledger(monkeypatch):
+    """A3 tidak boleh menulis ledger; event lifecycle diuji terpisah di A4."""
+    monkeypatch.setenv("ALFA_EVIDENCE_LEDGER", "off")
+
+
 class RecordingContext:
     plugin_name = "tests"
 

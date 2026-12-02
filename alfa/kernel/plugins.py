@@ -17,12 +17,13 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib import metadata
 from typing import Any
 
 from alfa.core.config import env_bool
+from alfa.core.db.evidence import record_plugin_event
 from alfa.plugin_api import (
     AlfaPlugin,
     PluginContext,
@@ -241,6 +242,7 @@ class PluginRegistry:
         if record.plugin is None or record.manifest is None:
             record.state = PluginState.FAILED
             record.error = "plugin or manifest missing"
+            self._record_event("plugin_failed", record, status="error")
             return record
 
         try:
@@ -251,21 +253,25 @@ class PluginRegistry:
             if not isinstance(health, PluginHealth):
                 record.state = PluginState.FAILED
                 record.error = "health() must return PluginHealth"
+                self._record_event("plugin_failed", record, status="error")
                 self._stop_safely(record)
                 return record
             record.health = health
             if health.status == "failed":
                 record.state = PluginState.FAILED
                 record.error = health.detail or "plugin reported failed health"
+                self._record_event("plugin_failed", record, status="error")
                 self._stop_safely(record)
                 return record
             record.state = PluginState.RUNNING
             record.error = ""
             if name not in self._start_order:
                 self._start_order.append(name)
+            self._record_event("plugin_start", record)
         except Exception as exc:  # noqa: BLE001 — plugin tidak boleh menjatuhkan kernel
             record.state = PluginState.FAILED
             record.error = f"{type(exc).__name__}: {exc}"[:500]
+            self._record_event("plugin_failed", record, status="error")
             self._stop_safely(record)
         return record
 
@@ -280,23 +286,34 @@ class PluginRegistry:
         return results
 
     def health(self, name: str) -> PluginRecord | None:
-        """Perbarui health satu plugin tanpa menghentikan kernel."""
+        """Perbarui health satu plugin tanpa menghentikan kernel.
+
+        Health check yang sukses tidak dicatat ke ledger; hanya transisi ke
+        ``failed`` yang menghasilkan event ``plugin_failed``.
+        """
         record = self._records.get(name)
         if record is None or record.plugin is None:
             return record
+        was_failed = record.state is PluginState.FAILED
         try:
             health = record.plugin.health()
             if not isinstance(health, PluginHealth):
                 record.state = PluginState.FAILED
                 record.error = "health() must return PluginHealth"
+                if not was_failed:
+                    self._record_event("plugin_failed", record, status="error")
                 return record
             record.health = health
             if health.status == "failed":
                 record.state = PluginState.FAILED
                 record.error = health.detail or "plugin reported failed health"
+                if not was_failed:
+                    self._record_event("plugin_failed", record, status="error")
         except Exception as exc:  # noqa: BLE001 — health tidak boleh menjatuhkan kernel
             record.state = PluginState.FAILED
             record.error = f"{type(exc).__name__}: {exc}"[:500]
+            if not was_failed:
+                self._record_event("plugin_failed", record, status="error")
         return record
 
     def health_all(self) -> list[PluginRecord]:
@@ -318,8 +335,15 @@ class PluginRegistry:
             if error:
                 record.state = PluginState.FAILED
                 record.error = error
+                self._record_event(
+                    "plugin_failed",
+                    record,
+                    status="error",
+                    detail={"phase": "stop"},
+                )
             else:
                 record.state = PluginState.STOPPED
+                self._record_event("plugin_stop", record)
         if name in self._start_order:
             self._start_order.remove(name)
         return record
@@ -365,8 +389,45 @@ class PluginRegistry:
             error=f"{type(exc).__name__}: {exc}"[:500],
         )
         self._failed.append(record)
+        self._record_event(
+            "plugin_failed",
+            record,
+            status="error",
+            detail={"phase": "discovery"},
+        )
         logger.warning("Plugin discovery gagal untuk %s: %s", record.name, record.error)
         return record
+
+    def _record_event(
+        self,
+        event: str,
+        record: PluginRecord,
+        *,
+        status: str = "success",
+        detail: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Catat event lifecycle plugin; kegagalan ledger tidak boleh menular."""
+        payload: dict[str, Any] = {}
+        if record.manifest is not None:
+            payload["version"] = record.manifest.version
+        payload["state"] = record.state.value
+        if record.error:
+            payload["error"] = record.error
+        if record.health is not None:
+            payload["health"] = record.health.status
+            if record.health.detail:
+                payload["health_detail"] = record.health.detail
+        if detail:
+            payload.update(detail)
+        try:
+            record_plugin_event(
+                event,
+                plugin=record.name,
+                status=status,
+                detail=payload,
+            )
+        except Exception as exc:  # noqa: BLE001 — ledger tidak boleh menjatuhkan kernel
+            logger.debug("Plugin evidence gagal untuk %s: %s", record.name, exc)
 
     def _stop_safely(self, record: PluginRecord) -> None:
         if record.plugin is None:
