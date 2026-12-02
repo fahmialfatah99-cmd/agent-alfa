@@ -135,7 +135,7 @@ Gate sengaja lulus dengan peringatan; advisory yang punya fix akan menggagalkan 
 All commits must pass:
 - ✅ Ruff linting (no errors)
 - ✅ Black formatting (or auto-fix applied)
-- ✅ MyPy type checking (warnings allowed)
+- ✅ MyPy type checking (0 error, gate CI)
 
 ### CI/CD Checks
 
@@ -147,6 +147,8 @@ All PRs must pass:
 - ✅ Dependency audit deterministik (gagal hanya bila advisory punya fix)
 - ✅ Docs strict (`mkdocs build --strict`)
 - ✅ Lint budget & silent-exception check
+- ✅ Test badge sinkron dengan koleksi pytest
+- ✅ Import budget kernel (tanpa `telegram`/`requests`/CLI)
 
 ### Release Criteria
 
