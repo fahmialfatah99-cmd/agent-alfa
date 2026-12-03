@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+
 from alfa.memory import config
 
 
@@ -36,3 +38,41 @@ def test_backfill_batch_is_clamped():
 
 def test_backfill_batch_invalid_uses_default():
     assert config.backfill_batch({"ALFA_MEMORY_BACKFILL_BATCH": "banyak"}) == 200
+
+
+def test_recall_settings_defaults():
+    assert config.recall_items({}) == 8
+    assert config.recall_tokens({}) == 1200
+    assert config.recall_halflife_days({}) == 30
+
+
+def test_recall_settings_are_clamped():
+    assert config.recall_items({"ALFA_MEMORY_RECALL_ITEMS": "0"}) == 1
+    assert config.recall_items({"ALFA_MEMORY_RECALL_ITEMS": "999"}) == 50
+    assert config.recall_tokens({"ALFA_MEMORY_RECALL_TOKENS": "1"}) == 128
+    assert config.recall_tokens({"ALFA_MEMORY_RECALL_TOKENS": "99999"}) == 8000
+    assert (
+        config.recall_halflife_days({"ALFA_MEMORY_RECALL_HALFLIFE_DAYS": "99999"})
+        == 3650
+    )
+
+
+def test_shadow_sample_default_and_clamped():
+    assert config.shadow_sample({}) == pytest.approx(0.1)
+    assert config.shadow_sample({"ALFA_MEMORY_SHADOW_SAMPLE": "-2"}) == 0.0
+    assert config.shadow_sample({"ALFA_MEMORY_SHADOW_SAMPLE": "3"}) == 1.0
+
+
+def test_shadow_sample_invalid_uses_default(caplog):
+    with caplog.at_level(logging.WARNING, logger="Memory.Config"):
+        value = config.shadow_sample({"ALFA_MEMORY_SHADOW_SAMPLE": "sering"})
+
+    assert value == pytest.approx(0.1)
+    assert "bukan angka" in caplog.text
+
+
+def test_revision_retention_defaults_and_bounds():
+    assert config.revisions_keep({}) == 20
+    assert config.revisions_days({}) == 365
+    assert config.revisions_keep({"ALFA_MEMORY_REVISIONS_KEEP": "0"}) == 1
+    assert config.revisions_days({"ALFA_MEMORY_REVISIONS_DAYS": "99999"}) == 3650

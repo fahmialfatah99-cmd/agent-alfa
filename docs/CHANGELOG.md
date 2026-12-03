@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `--resume`, `--repair`, `--batch`, dan `--json`; backfill idempoten,
     hanya menulis sidecar, serta melaporkan integritas dan jumlah tabel
     lama sebelum/sesudah (M1).
+  - `alfa.memory.ranker`: skor hybrid + recency + importance + usage +
+    pinned, deduplikasi teks/Jaccard, MMR, dan budget token hard cap 1.5x
+    (M2, murni tanpa DB).
+  - `alfa.memory.api`: facade `recall`/`remember`/`forget`/`health` dan
+    `shadow_compare`; recall read-only, `remember` menulis revisi hanya
+    saat isi berubah, `forget` default arsip (M2; belum dipanggil runtime).
 - **7.0.0-alpha — Sovereign Runtime foundation (RFC-002)**:
   - `alfa.plugin_api` v1: manifest, health, state, context, protocol, error,
     dan validator; hanya bergantung pada stdlib.
