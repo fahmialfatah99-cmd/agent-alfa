@@ -173,6 +173,25 @@ def _fact_rows(
     return _like_rows(path, user_id, query, limit)
 
 
+def _pinned_rows(
+    conn: sqlite3.Connection, user_id: int, limit: int
+) -> list[dict[str, Any]]:
+    """Fakta pinned aktif milik user; selalu masuk kandidat recall."""
+    if not table_exists(conn, "memory_meta") or not table_exists(
+        conn, "knowledge_memory"
+    ):
+        return []
+    rows = conn.execute(
+        "SELECT km.id, km.category, km.key_topic, km.content, km.updated_at "
+        "FROM memory_meta m JOIN knowledge_memory km ON km.id = m.source_id "
+        "WHERE m.source_table = 'knowledge_memory' AND m.user_id = ? "
+        "AND km.user_id = ? AND m.pinned = 1 AND m.status = 'active' "
+        "ORDER BY km.updated_at DESC LIMIT ?",
+        (user_id, user_id, limit),
+    ).fetchall()
+    return [dict(row) | {"rank_score": None} for row in rows]
+
+
 def _fact_candidates(
     user_id: int,
     query: str,
@@ -183,17 +202,29 @@ def _fact_candidates(
     db_path: str | None,
 ) -> list[Candidate]:
     rows = _fact_rows(user_id, query, max(limit * 3, limit), db_path)
-    if not rows:
-        return []
 
     conn = _readonly(resolve_memory_db_path(db_path))
     try:
-        meta = _meta_for(conn, "knowledge_memory", (row["id"] for row in rows))
+        pinned = _pinned_rows(conn, user_id, limit)
+        meta = _meta_for(
+            conn,
+            "knowledge_memory",
+            (
+                int(row["id"])
+                for row in (*rows, *pinned)
+            ),
+        )
     finally:
         conn.close()
 
+    merged: dict[int, dict[str, Any]] = {
+        int(row["id"]): row for row in rows
+    }
+    for row in pinned:
+        merged.setdefault(int(row["id"]), row)
+
     candidates: list[Candidate] = []
-    for row in rows:
+    for row in merged.values():
         source_id = int(row["id"])
         category = str(row.get("category") or "general")
         if categories is not None and category.lower() not in categories:

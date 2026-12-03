@@ -173,6 +173,7 @@ async def _fake_audit(_client, **kwargs):
 @pytest.fixture()
 def env(monkeypatch):
     e = _Env()
+    monkeypatch.setenv("ALFA_MEMORY_V2", "off")
     monkeypatch.setattr(te, "_get_bot", e.bot)
     monkeypatch.setattr(te, "_maybe_compact_history", _fake_compact)
     monkeypatch.setattr(te, "_build_memory_block", lambda *a, **k: "MEMORI")
@@ -846,3 +847,87 @@ class TestPersistHistoryFlag:
         await te.run_agent_turn(42, "halo", persist_history=False)
         assert seen == [False]
         assert get_persist_history() is True
+
+
+class TestMemoryV2Branch:
+    """Kill switch Memory v2: off = legacy, on = recall, shadow = legacy + task."""
+
+    @staticmethod
+    def _capture(monkeypatch):
+        captured = {}
+
+        def _build(uid, prompt, memories, kg, compaction, **kwargs):
+            captured["memories"] = memories
+            captured["recall"] = kwargs.get("recall_result")
+            return "MEMORI"
+
+        monkeypatch.setattr(te, "_build_memory_block", _build)
+        return captured
+
+    async def test_off_keeps_legacy_memories(self, env, monkeypatch):
+        captured = self._capture(monkeypatch)
+
+        reply = await te._run_agent_turn_impl(42, "halo", chat_id=99)
+
+        assert reply == "jawaban model"
+        assert captured["memories"] == ["memori A"]
+        assert captured["recall"] is None
+
+    async def test_on_uses_recall_result_without_legacy(self, env, monkeypatch):
+        monkeypatch.setenv("ALFA_MEMORY_V2", "on")
+        captured = self._capture(monkeypatch)
+        fake = SimpleNamespace(items=())
+        calls: list[tuple[int, str]] = []
+
+        async def _recall(user_id, query):
+            calls.append((user_id, query))
+            return fake
+
+        monkeypatch.setattr("alfa.memory.runtime.recall_for_turn", _recall)
+        env.db.get_all_memories = AsyncMock(
+            side_effect=AssertionError("legacy tidak boleh dipanggil")
+        )
+
+        reply = await te._run_agent_turn_impl(42, "halo", chat_id=99)
+
+        assert reply == "jawaban model"
+        assert captured["recall"] is fake
+        assert captured["memories"] == []
+        assert calls == [(42, "halo")]
+
+    async def test_on_failure_falls_back_to_legacy(self, env, monkeypatch):
+        monkeypatch.setenv("ALFA_MEMORY_V2", "on")
+        captured = self._capture(monkeypatch)
+
+        async def _none(_user_id, _query):
+            return None
+
+        monkeypatch.setattr("alfa.memory.runtime.recall_for_turn", _none)
+
+        await te._run_agent_turn_impl(42, "halo", chat_id=99)
+
+        assert captured["memories"] == ["memori A"]
+        assert captured["recall"] is None
+
+    async def test_shadow_schedules_without_changing_memories(self, env, monkeypatch):
+        monkeypatch.setenv("ALFA_MEMORY_V2", "shadow")
+        captured = self._capture(monkeypatch)
+        scheduled: list[tuple] = []
+
+        def _schedule(user_id, query, memories):
+            scheduled.append((user_id, query, list(memories)))
+
+        monkeypatch.setattr(
+            "alfa.memory.runtime.schedule_shadow_compare", _schedule
+        )
+
+        async def _fail(*_args, **_kwargs):
+            raise AssertionError
+
+        monkeypatch.setattr("alfa.memory.runtime.recall_for_turn", _fail)
+
+        await te._run_agent_turn_impl(42, "halo", chat_id=99)
+
+        assert captured["memories"] == ["memori A"]
+        assert captured["recall"] is None
+        assert scheduled == [(42, "halo", ["memori A"])]

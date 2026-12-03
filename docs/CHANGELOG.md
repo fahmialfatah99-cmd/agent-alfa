@@ -28,6 +28,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `alfa.memory.api`: facade `recall`/`remember`/`forget`/`health` dan
     `shadow_compare`; recall read-only, `remember` menulis revisi hanya
     saat isi berubah, `forget` default arsip (M2; belum dipanggil runtime).
+  - Integrasi runtime M3 di balik kill switch `ALFA_MEMORY_V2`:
+    `turn_executor` memakai `RecallResult` saat `on`, tetap legacy saat
+    `off`/`shadow`, dan menjadwalkan perbandingan shadow sebagai task latar
+    dengan timeout 2,5 detik serta fallback legacy bila gagal.
+  - `context_builder.build_memory_block(..., recall_result=...)` memakai
+    item v2 dan melewati Auto-RAG ganda; `None` mempertahankan perilaku 7.0.
+  - Refleksi memakai `remember(source="reflection")` saat `on`, tetap
+    `save_memory_fact` saat `off`, dan meredaksi pola API key/token/private
+    key sebelum menyimpan fakta.
+  - Fakta `pinned` selalu masuk kandidat recall, termasuk saat query kosong,
+    tanpa kebocoran lintas user.
 - **7.0.0-alpha — Sovereign Runtime foundation (RFC-002)**:
   - `alfa.plugin_api` v1: manifest, health, state, context, protocol, error,
     dan validator; hanya bergantung pada stdlib.
