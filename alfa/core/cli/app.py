@@ -475,6 +475,7 @@ def main():
         "run",
         "config",
         "doctor",
+        "memory",
         "help",
         "--help",
         "-h",
@@ -636,6 +637,53 @@ Examples:
         "--json", action="store_true", help="Output hasil dalam format JSON"
     )
 
+    # --- Subcommand: MEMORY ---
+    memory_parser = subparsers.add_parser(
+        "memory", help="Kelola sidecar Memory v2 (status/backfill)"
+    )
+    memory_sub = memory_parser.add_subparsers(
+        dest="memory_command", required=True, help="Aksi Memory v2"
+    )
+    memory_status_parser = memory_sub.add_parser(
+        "status", help="Tampilkan status skema dan jumlah baris"
+    )
+    memory_status_parser.add_argument(
+        "--json", action="store_true", help="Output hasil dalam format JSON"
+    )
+    memory_backfill_parser = memory_sub.add_parser(
+        "backfill", help="Isi memory_meta dari tabel lama (idempoten)"
+    )
+    memory_backfill_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Hitung tanpa menulis atau membuat skema",
+    )
+    memory_backfill_parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Maks baris dipindai per tabel sumber",
+    )
+    memory_backfill_parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Lanjutkan setelah source_id terakhir di memory_meta",
+    )
+    memory_backfill_parser.add_argument(
+        "--repair",
+        action="store_true",
+        help="Hapus memory_meta yatim sebelum memindai",
+    )
+    memory_backfill_parser.add_argument(
+        "--batch",
+        type=int,
+        default=None,
+        help="Ukuran batch (default ALFA_MEMORY_BACKFILL_BATCH=200)",
+    )
+    memory_backfill_parser.add_argument(
+        "--json", action="store_true", help="Output hasil dalam format JSON"
+    )
+
     # --- Subcommand: CONFIG ---
     config_parser = subparsers.add_parser(
         "config", help="Pengaturan konfigurasi provider & CLI"
@@ -645,6 +693,11 @@ Examples:
     )
 
     args = parser.parse_args()
+
+    if args.subcommand == "memory":
+        from alfa.core.cli.memory import run_memory
+
+        sys.exit(run_memory(args))
 
     if args.subcommand == "doctor":
         from alfa.core.cli.doctor import run_doctor
