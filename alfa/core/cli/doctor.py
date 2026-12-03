@@ -136,6 +136,48 @@ def check_env(
     return _make("Kunci API", "pass", f"{len(present)} kunci utama terisi")
 
 
+def check_local_first(env: Mapping[str, str] | None = None) -> Check:
+    """Ringkas policy local-first tanpa mengubah jalur runtime."""
+    try:
+        from alfa.core import local_first
+    except (ImportError, AttributeError, ValueError) as exc:
+        return _make("Local-first", "warn", f"policy tidak tersedia: {exc}")
+
+    info = local_first.describe(env)
+    current = str(info["mode"])
+    local_brain = info["local_brain"]
+    model = str(local_brain["model"])
+    explicit = bool(local_brain["model_explicit"])
+    warning = str(info["warning"])
+
+    if current == "strict":
+        status: Status = "pass" if explicit else "warn"
+        detail = (
+            f"mode=strict; model={model}; cloud fallback=dilarang oleh policy; "
+            "enforcement penuh menyusul di 7.1"
+        )
+        if not explicit:
+            detail += " (model default; set ALFA_LOCAL_BRAIN_MODEL/OLLAMA_MODEL)"
+    elif current == "prefer":
+        status = "pass" if explicit else "warn"
+        detail = f"mode=prefer; model={model}; cloud fallback=diizinkan"
+        if not explicit:
+            detail += " (model lokal belum diset; efektif legacy)"
+    else:
+        status = "warn" if info["offline_mode"] else "pass"
+        detail = (
+            f"mode=off; {warning}"
+            if info["offline_mode"]
+            else "mode=off (perilaku lama)"
+        )
+
+    if warning and warning not in detail:
+        detail += f"; {warning}"
+    if warning.startswith("ALFA_LOCAL_FIRST="):
+        status = "warn"
+    return _make("Local-first", status, detail)
+
+
 def check_optional_modules() -> Check:
     missing: list[str] = []
     for module in _OPTIONAL_MODULES:
@@ -268,6 +310,7 @@ def collect_checks(
         check_database(database),
         check_secrets(),
         check_env(env, _secret_key_names()),
+        check_local_first(env),
         check_optional_modules(),
         check_config_packs(),
         check_plugins(),
