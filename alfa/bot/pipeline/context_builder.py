@@ -214,13 +214,37 @@ def build_memory_block(
     compaction_block: str,
     db: Any = None,
     exclude_history_ids: set[int] | None = None,
+    recall_result: Any = None,
 ) -> str:
     """Rakit blok ingatan jangka panjang + Auto-RAG + ringkasan kompaksi + Session Material Recall.
 
     Mendukung penarikan catatan material lawas dalam sesi ini agar rekapitulasi tidak memotong mandor.
+    Bila ``recall_result`` diisi (Memory v2 ``on``), item v2 dipakai sebagai
+    pengganti fakta legacy dan Auto-RAG lama dilewati agar tidak ganda.
+    Default ``None`` mempertahankan perilaku 7.0 sepenuhnya.
     """
     memory_context_parts = []
-    if user_memories:
+    if recall_result is not None:
+        hits = tuple(getattr(recall_result, "items", ()) or ())
+        fact_hits = [h for h in hits if getattr(h, "source", "fact") == "fact"]
+        doc_hits = [h for h in hits if getattr(h, "source", "") != "fact"]
+        if fact_hits:
+            memory_context_parts.append("📌 FAKTA & CATATAN PRIBADI TERSIMPAN:")
+            for h in fact_hits:
+                memory_context_parts.append(
+                    f"- [{getattr(h, 'category', 'general')}] "
+                    f"{getattr(h, 'title', '')}: {getattr(h, 'text', '')}"
+                )
+        if doc_hits:
+            memory_context_parts.append(
+                "📄 PENGETAHUAN DARI DOKUMEN DRIVE (Second Brain):"
+            )
+            for h in doc_hits:
+                memory_context_parts.append(
+                    f"- [{getattr(h, 'title', '?')}] "
+                    f"{str(getattr(h, 'text', ''))[:350]}"
+                )
+    elif user_memories:
         memory_context_parts.append("📌 FAKTA & CATATAN PRIBADI TERSIMPAN:")
         for m in user_memories:
             memory_context_parts.append(
@@ -274,7 +298,7 @@ def build_memory_block(
         )
     )
 
-    if should_search_rag:
+    if recall_result is None and should_search_rag:
         try:
             from alfa.memory import vector as vector_memory
 

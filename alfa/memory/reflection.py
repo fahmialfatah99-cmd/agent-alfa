@@ -18,6 +18,10 @@ import asyncio
 import json
 import logging
 import os
+import sqlite3
+
+from alfa.memory import config as memory_config
+from alfa.memory.safety import redact_secrets
 
 logger = logging.getLogger("MemoryReflection")
 
@@ -58,6 +62,8 @@ async def reflect_recent_conversation(
     try:
         if not history:
             return 0
+
+        memory_mode = memory_config.memory_mode()
 
         from alfa.core import database
 
@@ -107,20 +113,45 @@ async def reflect_recent_conversation(
         saved = 0
         for fact in facts[:5]:  # batasi 5 fakta/refleksi
             try:
-                await database.save_memory_fact(
-                    user_id=user_id,
-                    key_topic=str(fact.get("key_topic", ""))[:80]
-                    or f"refleksi_{user_id}",
-                    content=str(fact.get("content", ""))[:1000],
-                    category=str(fact.get("category", "general"))[:30],
+                key_topic, key_secret = redact_secrets(
+                    str(fact.get("key_topic", ""))[:80] or f"refleksi_{user_id}"
                 )
+                content, content_secret = redact_secrets(
+                    str(fact.get("content", ""))[:1000]
+                )
+                if not content:
+                    continue
+                category = str(fact.get("category", "general"))[:30]
+                if memory_mode == "on":
+                    from alfa.memory import api as memory_api
+
+                    await asyncio.to_thread(
+                        memory_api.remember,
+                        user_id=user_id,
+                        key_topic=key_topic,
+                        content=content,
+                        category=category,
+                        source="reflection",
+                        sensitivity=(
+                            "sensitive"
+                            if key_secret or content_secret
+                            else "normal"
+                        ),
+                    )
+                else:
+                    await database.save_memory_fact(
+                        user_id=user_id,
+                        key_topic=key_topic,
+                        content=content,
+                        category=category,
+                    )
                 saved += 1
-            except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError):
+            except (sqlite3.Error, TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError):
                 continue
         if saved:
             logger.info(f"[Reflect] {saved} fakta baru tersimpan utk user {user_id}")
         return saved
-    except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError) as e:
+    except (sqlite3.Error, TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError) as e:
         logger.debug(f"[Reflect] dilewati: {e}")
         return 0
 

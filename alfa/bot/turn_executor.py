@@ -66,6 +66,7 @@ from alfa.core.runtime_ctx import (
     reset_turn_context,
     set_persist_history,
 )
+from alfa.memory import config as memory_config
 from alfa.tools import (
     current_chat_id_var,
     current_user_id_var,
@@ -334,9 +335,22 @@ async def _run_agent_turn_impl(
     if get_persist_history():
         await _db.save_chat_message(user_id, "user", display_user_text)
 
-    # 5. Fetch all long-term memories & knowledge graph for instant recall
-    user_memories = await _db.get_all_memories(user_id)
+    # 5. Long-term memory: legacy (off/shadow) atau RecallResult v2 (on).
+    memory_mode = memory_config.memory_mode()
+    recall_result = None
+    if memory_mode == "on":
+        from alfa.memory import runtime as memory_runtime
+
+        recall_result = await memory_runtime.recall_for_turn(user_id, user_prompt)
+    user_memories = (
+        [] if recall_result is not None else await _db.get_all_memories(user_id)
+    )
     kg_triples = _db.get_all_knowledge_graph_sync(user_id)
+
+    if memory_mode == "shadow":
+        from alfa.memory import runtime as memory_runtime
+
+        memory_runtime.schedule_shadow_compare(user_id, user_prompt, user_memories)
 
     kept_history_ids = {row["id"] for row in history_rows if "id" in row}
     memory_block = _build_memory_block(
@@ -347,6 +361,7 @@ async def _run_agent_turn_impl(
         _compaction_block,
         db=_db,
         exclude_history_ids=kept_history_ids,
+        recall_result=recall_result,
     )
 
     full_system_instruction, preferred_model, current_active_model = (

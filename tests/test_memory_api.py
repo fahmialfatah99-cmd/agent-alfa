@@ -209,6 +209,52 @@ def test_forget_requires_exactly_one_target(memory_db):
         )
 
 
+def _pin(path: Path, source_id: int) -> None:
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "UPDATE memory_meta SET pinned = 1 WHERE source_id = ?", (source_id,)
+        )
+
+
+def test_pinned_fact_is_always_a_candidate(memory_db):
+    pinned = api.remember(
+        1, "Aturan Penting", "Selalu pakai helm", db_path=str(memory_db)
+    )
+    api.remember(1, "Warna Favorit", "Biru", db_path=str(memory_db))
+    _pin(memory_db, pinned.source_id)
+
+    result = api.recall(
+        1,
+        "warna favorit",
+        db_path=str(memory_db),
+        now=datetime(2026, 12, 3, 12, 0, 0),
+    )
+
+    assert pinned.source_id in {item.source_id for item in result.items}
+    pinned_hit = next(
+        item for item in result.items if item.source_id == pinned.source_id
+    )
+    assert "pinned" in pinned_hit.reasons
+
+
+def test_pinned_fact_does_not_leak_across_users(memory_db):
+    mine = api.remember(1, "Aturan Saya", "helm", db_path=str(memory_db))
+    other = api.remember(2, "Aturan Lain", "sabuk", db_path=str(memory_db))
+    _pin(memory_db, mine.source_id)
+    _pin(memory_db, other.source_id)
+
+    result = api.recall(
+        1,
+        "",
+        db_path=str(memory_db),
+        now=datetime(2026, 12, 3, 12, 0, 0),
+    )
+
+    ids = {item.source_id for item in result.items}
+    assert mine.source_id in ids
+    assert other.source_id not in ids
+
+
 def test_health_reports_counts_without_content(memory_db):
     api.remember(1, "satu", "isi rahasia satu", db_path=str(memory_db))
     api.remember(1, "dua", "isi rahasia dua", db_path=str(memory_db))
