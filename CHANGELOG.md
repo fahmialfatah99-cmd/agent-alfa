@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Ditambahkan
 
+- **7.1.0 — Local-first & Memory v2 (RFC-003, bertahap)**:
+  - `alfa.core.local_first`: kontrak policy `off|prefer|strict`, check
+    `Local-first` di `alfa doctor`, dan peringatan bahwa
+    `ALFA_OFFLINE_MODE` hanya mencakup otak (M0).
+  - Sidecar aditif `memory_meta`/`memory_revisions` lewat
+    `alfa.memory.schema.ensure_memory_schema()`; tidak ada `ALTER TABLE`
+    pada tabel lama dan tidak dipanggil runtime (M1).
+  - CLI `alfa memory status|backfill` dengan `--dry-run`, `--limit`,
+    `--resume`, `--repair`, `--batch`, dan `--json`; backfill idempoten,
+    hanya menulis sidecar, serta melaporkan integritas dan jumlah tabel
+    lama sebelum/sesudah (M1).
 - **7.0.0-alpha — Sovereign Runtime foundation (RFC-002)**:
   - `alfa.plugin_api` v1: manifest, health, state, context, protocol, error,
     dan validator; hanya bergantung pada stdlib.
