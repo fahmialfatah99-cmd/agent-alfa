@@ -216,3 +216,69 @@ def test_run_doctor_exit_zero_when_no_fail(monkeypatch, capsys):
 
     assert doctor.run_doctor() == 0
     assert "1 pass, 0 warn, 0 fail" in capsys.readouterr().out
+
+
+def test_check_local_first_default_off_is_pass():
+    result = doctor.check_local_first({})
+
+    assert result.status == "pass"
+    assert "mode=off" in result.detail
+
+
+def test_check_local_first_offline_mode_is_warn():
+    result = doctor.check_local_first({"ALFA_OFFLINE_MODE": "true"})
+
+    assert result.status == "warn"
+    assert "embedding/graf" in result.detail
+
+
+def test_check_local_first_strict_without_model_is_warn():
+    result = doctor.check_local_first({"ALFA_LOCAL_FIRST": "strict"})
+
+    assert result.status == "warn"
+    assert "model default" in result.detail
+
+
+def test_check_local_first_strict_with_model_is_pass():
+    result = doctor.check_local_first(
+        {"ALFA_LOCAL_FIRST": "strict", "ALFA_LOCAL_BRAIN_MODEL": "llama3"}
+    )
+
+    assert result.status == "pass"
+    assert "llama3" in result.detail
+
+
+def test_check_local_first_prefer_without_model_is_warn():
+    result = doctor.check_local_first({"ALFA_LOCAL_FIRST": "prefer"})
+
+    assert result.status == "warn"
+    assert "efektif legacy" in result.detail
+
+
+def test_check_local_first_invalid_mode_is_warn():
+    result = doctor.check_local_first({"ALFA_LOCAL_FIRST": "kadang"})
+
+    assert result.status == "warn"
+    assert "tidak valid" in result.detail
+
+
+def test_check_local_first_never_leaks_secret():
+    result = doctor.check_local_first(
+        {
+            "ALFA_LOCAL_FIRST": "strict",
+            "ALFA_LOCAL_BRAIN_MODEL": "model-lokal",
+            "GEMINI_API_KEY": "rahasia-sekali",
+        }
+    )
+
+    assert "rahasia-sekali" not in result.detail
+
+
+def test_collect_checks_includes_local_first(monkeypatch, tmp_path):
+    monkeypatch.delenv("ALFA_KERNEL_PLUGINS", raising=False)
+
+    checks = doctor.collect_checks(root=tmp_path, env={})
+
+    local_checks = [check for check in checks if check.name == "Local-first"]
+    assert len(local_checks) == 1
+    assert "mode=off" in local_checks[0].detail

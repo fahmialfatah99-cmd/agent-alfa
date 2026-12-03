@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Status | **Proposed** — menunggu persetujuan Fahmi |
+| Status | **Accepted** — disetujui 2026-12-03 |
 | Target | 7.1.0 |
 | Tanggal | 2026-12-02 |
 | Bergantung pada | RFC-001, RFC-002 |
@@ -677,23 +677,21 @@ WhatsApp.
 5. **Data:** sebelum backfill, jalankan `scripts/backup_db.py` dan simpan
    salinan DB. Jangan pernah menghapus `agent_data.db` produksi.
 
-## 16. Keputusan yang Diminta
+## 16. Keputusan yang Disetujui
 
-Mohon persetujuan Fahmi atas lima keputusan berikut sebelum implementasi:
+Disetujui Fahmi pada 2026-12-03, seluruhnya sesuai rekomendasi:
 
 1. **Default 7.1.0:** `ALFA_LOCAL_FIRST=off` dan `ALFA_MEMORY_V2=off`
    (opt-in), dengan `shadow` sebagai langkah berikutnya setelah benchmark.
-   Alternatif: langsung `prefer`/`shadow` sebagai default.
-2. **Semantik `ALFA_OFFLINE_MODE`:** tetap brain-only (kompatibel) dan
-   doctor memberi warning, atau otomatis menjadi `strict` (lebih aman, tetapi
-   mengubah perilaku embedding/graf).
-3. **Cakupan strict:** hanya otak + embedding + refleksi + graf (rekomendasi),
-   atau juga memblokir tool web/integrasi (lebih besar, risiko regresi tinggi).
+2. **Semantik `ALFA_OFFLINE_MODE`:** tetap brain-only (kompatibel); doctor
+   memberi warning bahwa embedding/graf masih bisa cloud. Jaminan penuh
+   memakai `ALFA_LOCAL_FIRST=strict`.
+3. **Cakupan strict:** hanya otak + embedding + refleksi + graf; tool web
+   dan integrasi eksternal tidak diblokir di 7.1.
 4. **Dependensi lokal:** tambahkan extra opsional `[local]` berisi
-   `fastembed` (rekomendasi), atau tetap mengandalkan `sentence-transformers`
-   di `[ml]` dan Ollama.
-5. **Retensi revisi:** 20 revisi per `key_topic` + 365 hari (rekomendasi),
-   atau tanpa batas sampai prune manual.
+   `fastembed`; `sentence-transformers` tetap di `[ml]`, Ollama opt-in.
+5. **Retensi revisi:** 20 revisi per `key_topic` + 365 hari, dengan
+   pemangkasan manual lewat CLI.
 
 ## 17. Honest Limits
 
