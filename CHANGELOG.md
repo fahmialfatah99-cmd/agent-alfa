@@ -37,6 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     key sebelum menyimpan fakta.
   - Fakta `pinned` selalu masuk kandidat recall, termasuk saat query kosong,
     tanpa kebocoran lintas user.
+  - Guard local-first M4: `strict` hanya memakai otak Ollama, melewati
+    fallback kunci cloud dan rantai fallback Gemini, serta memberi error
+    jelas bila otak lokal mati (tanpa fallback diam-diam).
+  - Embedding M4: `ALFA_EMBED_BACKEND` (`auto` default), backend Ollama
+    `/api/embed` bila `ALFA_OLLAMA_EMBED_MODEL` diisi, cache model
+    fastembed/sentence-transformers per proses, dan `strict` tidak pernah
+    memanggil Gemini atau mengunduh model saat runtime.
+  - Ekstraksi graf `strict` melewati Gemini dan memakai regex fallback;
+    mode `prefer` mencatat `local_first_cloud_fallback` tanpa isi teks.
 - **7.0.0-alpha — Sovereign Runtime foundation (RFC-002)**:
   - `alfa.plugin_api` v1: manifest, health, state, context, protocol, error,
     dan validator; hanya bergantung pada stdlib.

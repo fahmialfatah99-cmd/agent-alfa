@@ -6,6 +6,7 @@ import os
 import re
 from typing import Any
 
+from alfa.core import local_first
 from alfa.memory.graph_rag._db import normalize_entity_name
 
 logger = logging.getLogger(__name__)
@@ -30,10 +31,18 @@ def extract_triples_with_llm(
     Kembalikan list of (source, relation, target, evidence).
     Jika gagal atau offline, fallback ke list kosong agar diproses oleh regex.
     """
+    if not local_first.allows_cloud("graph"):
+        logger.debug(
+            "ALFA_LOCAL_FIRST=strict: ekstraksi graf LLM dilewati; regex fallback"
+        )
+        return []
+
     if client is None:
         client = _get_gemini_client()
     if client is None:
         return []
+    if local_first.mode() == "prefer":
+        logger.info("local_first_cloud_fallback kind=graph")
 
     try:
         prompt = (

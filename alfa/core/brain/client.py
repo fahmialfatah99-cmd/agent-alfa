@@ -5,6 +5,8 @@ import os
 import sqlite3
 from typing import Any
 
+from alfa.core import local_first
+
 logger = logging.getLogger("MainBrain")
 
 
@@ -13,8 +15,14 @@ def get_main_brain(
 ) -> dict[str, Any]:
     """
     Return dict: {provider, api_key, model, base_url, key_id, label}
-    Prioritas: ALFA_OFFLINE_MODE -> override_key_id -> pointer main_brain_key_id -> kunci aktif di vault -> .env
+    Prioritas: local-first strict/prefer -> ALFA_OFFLINE_MODE -> override_key_id
+    -> pointer main_brain_key_id -> kunci aktif di vault -> .env
     """
+    # Local-first 7.1: strict selalu lokal; prefer hanya bila model lokal
+    # eksplisit diisi. Mode off tidak melewati cabang ini sama sekali.
+    if local_first.use_local_brain():
+        return local_first.local_brain_config(override_model)
+
     # Cek mode offline / Ollama lokal otonom
     if os.getenv("ALFA_OFFLINE_MODE", "").lower() in ("true", "1", "on"):
         return {

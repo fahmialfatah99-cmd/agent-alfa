@@ -12,10 +12,14 @@ import math
 import os
 import re
 import sqlite3
+import urllib.request
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from alfa.core import local_first
 from alfa.memory.doc_parser import chunk_document_contextual, extract_document_content
 
 try:
@@ -186,49 +190,232 @@ def _local_subword_embedding(text: str, dim: int = 768) -> list[float]:
     return [0.0] * dim
 
 
+def _normalize_vector(values: Any) -> list[float] | None:
+    """Normalisasi vektor apa pun menjadi unit float; ``None`` bila invalid."""
+    try:
+        vec: Any = np.array(values, dtype=np.float32)
+    except (TypeError, ValueError):
+        return None
+    if vec.ndim != 1 or vec.size == 0:
+        return None
+    norm = float(np.linalg.norm(vec))
+    if norm <= 1e-6:
+        return None
+    return [float(x) for x in (vec / norm).tolist()]
+
+
+_FASTEMBED_MODEL = "BAAI/bge-small-en-v1.5"
+_SENTENCE_TRANSFORMER_MODEL = "all-MiniLM-L6-v2"
+_OLLAMA_EMBED_URL = "http://localhost:11434/api/embed"
+_OLLAMA_EMBED_TIMEOUT = 5.0
+_EMBED_BACKENDS = frozenset(
+    {
+        "auto",
+        "ollama",
+        "fastembed",
+        "sentence-transformers",
+        "gemini",
+        "subword",
+    }
+)
+
+
+@lru_cache(maxsize=2)
+def _load_fastembed_model(model_name: str) -> Any:
+    """Muat model fastembed sekali per proses."""
+    from fastembed import TextEmbedding
+
+    return TextEmbedding(model_name=model_name)
+
+
+@lru_cache(maxsize=2)
+def _load_sentence_transformer(model_name: str) -> Any:
+    """Muat model sentence-transformers sekali per proses."""
+    from sentence_transformers import SentenceTransformer
+
+    return SentenceTransformer(model_name)
+
+
+def _clear_embedding_model_cache() -> None:
+    """Kosongkan cache model lokal (dipakai tes dan reload konfigurasi)."""
+    _load_fastembed_model.cache_clear()
+    _load_sentence_transformer.cache_clear()
+
+
+def _fastembed_model_cached(model_name: str) -> bool:
+    """True bila direktori model fastembed sudah ada di cache lokal."""
+    needle = model_name.rsplit("/", 1)[-1].lower()
+    roots: list[Path] = []
+    custom = os.getenv("FASTEMBED_CACHE_PATH", "").strip()
+    if custom:
+        roots.append(Path(custom).expanduser())
+    roots.append(Path.home() / ".cache" / "fastembed")
+    for root in roots:
+        if not root.is_dir():
+            continue
+        try:
+            entries = list(root.iterdir())
+        except OSError:
+            continue
+        if any(needle in entry.name.lower() for entry in entries):
+            return True
+    return False
+
+
+def _sentence_transformer_cached(model_name: str) -> bool:
+    """True bila snapshot model sentence-transformers ada di cache HF."""
+    custom = (
+        os.getenv("HF_HOME", "").strip()
+        or os.getenv("TRANSFORMERS_CACHE", "").strip()
+    )
+    base = Path(custom).expanduser() if custom else Path.home() / ".cache" / "huggingface"
+    hub = base if base.name == "hub" else base / "hub"
+    marker = "models--" + model_name.replace("/", "--")
+    return (hub / marker).is_dir()
+
+
 def _attempt_local_library_embedding(
     text: str,
+    *,
+    strict: bool = False,
+    backend: str | None = None,
 ) -> tuple[list[float], str, int] | None:
     """
     Attempt to use any installed local embedding library (fastembed, sentence_transformers).
     Returns (normalized_vector, model_name, dimension) if successful, or None.
+
+    ``strict=True`` hanya memakai model yang sudah ada di cache lokal agar tidak
+    ada unduhan/egress tersembunyi. ``backend`` memaksa satu pustaka saja.
     """
     # 1. FastEmbed
-    try:
-        from fastembed import TextEmbedding
+    if backend in (None, "fastembed"):
+        if not strict or _fastembed_model_cached(_FASTEMBED_MODEL):
+            try:
+                fe_model = _load_fastembed_model(_FASTEMBED_MODEL)
+                embeddings = list(fe_model.embed([text]))
+                if embeddings:
+                    vec = _normalize_vector(embeddings[0])
+                    if vec is not None:
+                        return (
+                            vec,
+                            f"fastembed/{_FASTEMBED_MODEL}",
+                            len(vec),
+                        )
+            except _VEC_ERR:
+                pass
 
-        model_name = "BAAI/bge-small-en-v1.5"
-        fe_model = TextEmbedding(model_name=model_name)
-        embeddings = list(fe_model.embed([text]))
-        if embeddings and len(embeddings) > 0:
-            vec: Any = np.array(embeddings[0], dtype=np.float32)
+    # 2. Sentence Transformers
+    if backend in (None, "sentence-transformers"):
+        if not strict or _sentence_transformer_cached(_SENTENCE_TRANSFORMER_MODEL):
+            try:
+                st_model = _load_sentence_transformer(_SENTENCE_TRANSFORMER_MODEL)
+                vec = _normalize_vector(st_model.encode(text))
+                if vec is not None:
+                    return (
+                        vec,
+                        f"sentence-transformers/{_SENTENCE_TRANSFORMER_MODEL}",
+                        len(vec),
+                    )
+            except _VEC_ERR:
+                pass
+
+    return None
+
+
+def _attempt_ollama_embedding(
+    text: str, model: str, url: str | None = None
+) -> tuple[list[float], str, int] | None:
+    """Embedding via endpoint Ollama ``/api/embed``; ``None`` bila gagal."""
+    if not model:
+        return None
+    endpoint = (
+        (url or "").strip()
+        or os.getenv("ALFA_OLLAMA_EMBED_URL", "").strip()
+        or _OLLAMA_EMBED_URL
+    )
+    if not endpoint.startswith(("http://", "https://")):
+        return None
+    payload = json.dumps({"model": model, "input": text}).encode("utf-8")
+    request = urllib.request.Request(
+        endpoint,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(  # nosec B310 - endpoint lokal/operator
+            request, timeout=_OLLAMA_EMBED_TIMEOUT
+        ) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except _VEC_ERR:
+        return None
+    if not isinstance(data, dict):
+        return None
+    embeddings = data.get("embeddings")
+    if isinstance(embeddings, list) and embeddings:
+        raw = embeddings[0]
+    else:
+        raw = data.get("embedding")
+    vec = _normalize_vector(raw) if raw is not None else None
+    if vec is None:
+        return None
+    return vec, f"ollama/{model}", len(vec)
+
+
+def _gemini_embedding(
+    text: str, dim: int
+) -> tuple[list[float], str, int] | None:
+    """Embedding Gemini; ``None`` bila kunci tidak ada atau panggilan gagal."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key or api_key == "your_gemini_api_key_here":
+        return None
+    try:
+        from google import genai
+
+        client = genai.Client(api_key=api_key)
+        kwargs: dict[str, Any] = {"model": "gemini-embedding-001", "contents": text}
+        if dim and dim > 0:
+            try:
+                from google.genai import types
+
+                kwargs["config"] = types.EmbedContentConfig(
+                    output_dimensionality=dim
+                )
+            except _VEC_ERR:
+                pass
+
+        resp: Any = client.models.embed_content(**kwargs)
+        raw_vals = None
+        if hasattr(resp, "embedding") and hasattr(resp.embedding, "values"):
+            raw_vals = resp.embedding.values
+        elif hasattr(resp, "embeddings") and resp.embeddings and len(resp.embeddings) > 0:
+            raw_vals = resp.embeddings[0].values
+
+        if raw_vals is not None:
+            vec: Any = np.array(raw_vals, dtype=np.float32)
+            if dim and dim > 0 and len(vec) != dim:
+                if len(vec) > dim:
+                    vec = vec[:dim]
+                else:
+                    vec = np.pad(vec, (0, dim - len(vec)), "constant")
             norm = float(np.linalg.norm(vec))
             if norm > 1e-6:
                 vec = vec / norm
-            return [float(x) for x in vec.tolist()], f"fastembed/{model_name}", len(vec)
-    except _VEC_ERR:
-        pass
-
-    # 2. Sentence Transformers
-    try:
-        from sentence_transformers import SentenceTransformer
-
-        st_name = "all-MiniLM-L6-v2"
-        st_model = SentenceTransformer(st_name)
-        emb = st_model.encode(text)
-        vec = np.array(emb, dtype=np.float32)
-        norm = float(np.linalg.norm(vec))
-        if norm > 1e-6:
-            vec = vec / norm
-        return (
-            [float(x) for x in vec.tolist()],
-            f"sentence-transformers/{st_name}",
-            len(vec),
-        )
-    except _VEC_ERR:
-        pass
-
+            return [float(x) for x in vec.tolist()], "gemini-embedding-001", len(vec)
+    except Exception as e:
+        logger.debug(f"Gemini embedding API fallback to local vectorizer: {e}")
     return None
+
+
+def _embedding_backend() -> str:
+    """Backend embedding aktif dari ``ALFA_EMBED_BACKEND`` (default auto)."""
+    raw = os.getenv("ALFA_EMBED_BACKEND", "auto").strip().lower().replace("_", "-")
+    if raw not in _EMBED_BACKENDS:
+        logger.warning(
+            "ALFA_EMBED_BACKEND=%r tidak dikenal; memakai 'auto'", raw
+        )
+        return "auto"
+    return raw
 
 
 def get_text_embedding_with_meta(
@@ -237,62 +424,73 @@ def get_text_embedding_with_meta(
     """
     Generate vector embedding along with its model identifier and dimension.
     Returns (vector, model_name, dimension).
+
+    Urutan ``auto``: Ollama (bila model diisi) -> fastembed -> sentence-transformers
+    -> Gemini (bila diizinkan policy) -> subword. ``strict`` tidak pernah
+    memanggil Gemini dan tidak mengunduh model lokal saat runtime.
     """
-    # 1. Attempt local embedding library
-    local_res = _attempt_local_library_embedding(text)
-    if local_res is not None:
-        return local_res
+    backend = _embedding_backend()
+    policy = local_first.mode()
+    strict = policy == "strict"
+    cloud_allowed = local_first.allows_cloud("embedding")
 
-    # 2. Attempt Gemini API
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if api_key and api_key != "your_gemini_api_key_here":
-        try:
-            from google import genai
+    if backend == "gemini" and not cloud_allowed:
+        logger.warning(
+            "ALFA_EMBED_BACKEND=gemini diabaikan di strict; memakai subword"
+        )
+        backend = "subword"
 
-            client = genai.Client(api_key=api_key)
-            kwargs: dict[str, Any] = {"model": "gemini-embedding-001", "contents": text}
-            if dim and dim > 0:
-                try:
-                    from google.genai import types
+    if backend == "auto":
+        ollama_model = os.getenv("ALFA_OLLAMA_EMBED_MODEL", "").strip()
+        if ollama_model:
+            res = _attempt_ollama_embedding(text, ollama_model)
+            if res is not None:
+                return res
+        res = _attempt_local_library_embedding(text, strict=strict)
+        if res is not None:
+            return res
+        if cloud_allowed:
+            res = _gemini_embedding(text, dim)
+            if res is not None:
+                if policy == "prefer":
+                    logger.info("local_first_cloud_fallback kind=embedding")
+                return res
+        subword_vec = _local_subword_embedding(text, dim=dim)
+        return subword_vec, "local-subword-bm25", dim
 
-                    kwargs["config"] = types.EmbedContentConfig(
-                        output_dimensionality=dim
-                    )
-                except _VEC_ERR:
-                    pass
+    if backend == "ollama":
+        ollama_model = os.getenv("ALFA_OLLAMA_EMBED_MODEL", "").strip()
+        if ollama_model:
+            res = _attempt_ollama_embedding(text, ollama_model)
+            if res is not None:
+                return res
+        logger.warning("embedding Ollama tidak tersedia; memakai subword")
+    elif backend in ("fastembed", "sentence-transformers"):
+        res = _attempt_local_library_embedding(
+            text, strict=strict, backend=backend
+        )
+        if res is not None:
+            return res
+        logger.warning("embedding %s tidak tersedia; memakai subword", backend)
+    elif backend == "gemini":
+        res = _gemini_embedding(text, dim)
+        if res is not None:
+            if policy == "prefer":
+                logger.info("local_first_cloud_fallback kind=embedding")
+            return res
+        logger.warning("embedding Gemini gagal; memakai subword")
 
-            resp: Any = client.models.embed_content(**kwargs)
-            raw_vals = None
-            if hasattr(resp, "embedding") and hasattr(resp.embedding, "values"):
-                raw_vals = resp.embedding.values
-            elif hasattr(resp, "embeddings") and resp.embeddings and len(resp.embeddings) > 0:
-                raw_vals = resp.embeddings[0].values
-
-            if raw_vals is not None:
-                vec: Any = np.array(raw_vals, dtype=np.float32)
-                if dim and dim > 0 and len(vec) != dim:
-                    if len(vec) > dim:
-                        vec = vec[:dim]
-                    else:
-                        vec = np.pad(vec, (0, dim - len(vec)), "constant")
-                norm = float(np.linalg.norm(vec))
-                if norm > 1e-6:
-                    vec = vec / norm
-                return [float(x) for x in vec.tolist()], "gemini-embedding-001", len(vec)
-        except Exception as e:
-            logger.debug(f"Gemini embedding API fallback to local vectorizer: {e}")
-
-    # 3. Deterministic local subword fallback
     subword_vec = _local_subword_embedding(text, dim=dim)
     return subword_vec, "local-subword-bm25", dim
 
 
 def get_text_embedding(text: str, dim: int = 768) -> list[float]:
     """
-    Generate vector embedding using:
-    1. Local embedding model library if available (fastembed / sentence_transformers).
-    2. Gemini API (gemini-embedding-001) if API key is present.
-    3. Deterministic local subword dense vectorizer as reliable zero-cost offline engine.
+    Generate vector embedding using backend policy (``ALFA_EMBED_BACKEND``):
+    1. Ollama lokal bila ``ALFA_OLLAMA_EMBED_MODEL`` diisi.
+    2. Local embedding library if available (fastembed / sentence_transformers).
+    3. Gemini API (gemini-embedding-001) if allowed and API key is present.
+    4. Deterministic local subword dense vectorizer as reliable zero-cost offline engine.
     """
     vec, _model, _dim = get_text_embedding_with_meta(text, dim=dim)
     return vec

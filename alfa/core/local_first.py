@@ -79,6 +79,21 @@ def allows_cloud(
     return mode(env) != "strict"
 
 
+def use_local_brain(env: Mapping[str, str] | None = None) -> bool:
+    """True bila otak utama harus memakai model lokal.
+
+    ``strict`` selalu lokal. ``prefer`` hanya lokal bila operator mengisi
+    ``ALFA_LOCAL_BRAIN_MODEL`` secara eksplisit, sehingga default tidak
+    berubah saat mode ``prefer`` diaktifkan tanpa model lokal.
+    """
+    current = mode(env)
+    if current == "strict":
+        return True
+    return current == "prefer" and bool(
+        _text(env, "ALFA_LOCAL_BRAIN_MODEL")
+    )
+
+
 def local_brain_config(
     override_model: str | None = None,
     env: Mapping[str, str] | None = None,
