@@ -639,7 +639,7 @@ Examples:
 
     # --- Subcommand: MEMORY ---
     memory_parser = subparsers.add_parser(
-        "memory", help="Kelola sidecar Memory v2 (status/backfill)"
+        "memory", help="Kelola sidecar Memory v2 (status/backfill/recall/prune)"
     )
     memory_sub = memory_parser.add_subparsers(
         dest="memory_command", required=True, help="Aksi Memory v2"
@@ -681,6 +681,62 @@ Examples:
         help="Ukuran batch (default ALFA_MEMORY_BACKFILL_BATCH=200)",
     )
     memory_backfill_parser.add_argument(
+        "--json", action="store_true", help="Output hasil dalam format JSON"
+    )
+    memory_recall_parser = memory_sub.add_parser(
+        "recall", help="Uji recall hybrid untuk satu user"
+    )
+    memory_recall_parser.add_argument("user_id", type=int, help="ID user Telegram")
+    memory_recall_parser.add_argument(
+        "query", type=str, help="Query pencarian (kutip bila mengandung spasi)"
+    )
+    memory_recall_parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Maks item (default ALFA_MEMORY_RECALL_ITEMS=8)",
+    )
+    memory_recall_parser.add_argument(
+        "--tokens",
+        type=int,
+        default=None,
+        help="Budget token (default ALFA_MEMORY_RECALL_TOKENS=1200)",
+    )
+    memory_recall_parser.add_argument(
+        "--category",
+        action="append",
+        default=None,
+        help="Filter kategori (boleh diulang)",
+    )
+    memory_recall_parser.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Sertakan fakta yang sudah diarsipkan",
+    )
+    memory_recall_parser.add_argument(
+        "--json", action="store_true", help="Output hasil dalam format JSON"
+    )
+    memory_prune_parser = memory_sub.add_parser(
+        "prune", help="Pangkas revisi lama/berlebih (manual)"
+    )
+    memory_prune_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Hitung tanpa menghapus",
+    )
+    memory_prune_parser.add_argument(
+        "--keep",
+        type=int,
+        default=None,
+        help="Revisi terbaru per key_topic (default ALFA_MEMORY_REVISIONS_KEEP=20)",
+    )
+    memory_prune_parser.add_argument(
+        "--days",
+        type=int,
+        default=None,
+        help="Retensi hari (default ALFA_MEMORY_REVISIONS_DAYS=365)",
+    )
+    memory_prune_parser.add_argument(
         "--json", action="store_true", help="Output hasil dalam format JSON"
     )
 

@@ -69,6 +69,41 @@ paritas hasil. Build wheel sengaja portabel (tanpa `target-cpu=native`);
 optimasi khusus mesin lokal dapat dilakukan manual dengan
 `RUSTFLAGS="-C target-cpu=native"`.
 
+## Benchmark Memory v2 (2026-12-04, terverifikasi lokal)
+
+Fixture sintetis `tests/fixtures/memory_v2/mrr_queries.json` berisi **40
+query berlabel** (tanpa data produksi). Corpus benchmark menambahkan tiga
+fakta per query: satu fakta relevan, satu distraktor keras yang mengulang
+kata query, dan satu distraktor lunak; filler menaikkan total menjadi 1.000
+fakta. Untuk uji latensi, 10.000 chunk sintetis dengan embedding unit diisi
+ke tabel reguler dan tabel VSS.
+
+Metode: **legacy** = urutan BM25 FTS `search_memories_ranked_sync`
+(perilaku pencarian fakta saat Memory v2 off); **v2** =
+`alfa.memory.api.recall` dengan ranker hybrid. Satu query warm-up dijalankan
+sebelum pengukuran; `now` dipatok agar recency deterministik.
+
+| Metrik | Legacy | Memory v2 |
+|---|---:|---:|
+| MRR@5 | 0,5000 | **0,9875** (+97,5%) |
+| Menang / seri / kalah | — | **39 / 1 / 0** |
+| Degraded | — | 0 |
+| p95 1.000 fakta, tanpa chunk | — | **9,1 ms** |
+| p95 1.000 fakta + 10.000 chunk (VSS) | — | **142,9 ms** |
+
+Host: Linux x86-64, **4 vCPU**, Python 3.14.4. Target RFC-003 (MRR@5 ≥ 0,75,
+tidak lebih rendah dari legacy, target +10%, p95 10k chunk ≤ 150 ms)
+tercapai pada host ini. Pencarian VSS mendominasi latensi; angka ini bukan
+jaminan universal dan perlu diukur ulang pada host operator.
+
+Reproduksi:
+
+```bash
+venv/bin/python scripts/bench_memory_v2.py --facts 1000 --chunks 10000 --json
+venv/bin/python scripts/bench_memory_v2.py --facts 1000 --json   # tanpa chunk
+venv/bin/python -m pytest tests/test_memory_benchmark.py -q
+```
+
 ## Reproduksi
 
 ```bash

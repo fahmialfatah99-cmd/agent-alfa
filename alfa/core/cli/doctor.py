@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 Status = Literal["pass", "warn", "fail"]
 
@@ -32,6 +33,17 @@ _OPTIONAL_MODULES = (
 )
 _PORTS = (8080, 3000)
 _LEGACY_PLUGIN_EXCLUDES = frozenset({"__init__.py", "runner.py"})
+_EMBED_BACKENDS = frozenset(
+    {
+        "auto",
+        "ollama",
+        "fastembed",
+        "sentence-transformers",
+        "gemini",
+        "subword",
+    }
+)
+_DEFAULT_OLLAMA_URL = "http://localhost:11434"
 
 
 @dataclass(frozen=True)
@@ -154,13 +166,14 @@ def check_local_first(env: Mapping[str, str] | None = None) -> Check:
         status: Status = "pass" if explicit else "warn"
         detail = (
             f"mode=strict; model={model}; cloud fallback=dilarang oleh policy; "
-            "enforcement penuh menyusul di 7.1"
+            "cakupan=otak/embedding/refleksi/graf "
+            "(tool web/integrasi tetap online)"
         )
         if not explicit:
             detail += " (model default; set ALFA_LOCAL_BRAIN_MODEL/OLLAMA_MODEL)"
     elif current == "prefer":
         status = "pass" if explicit else "warn"
-        detail = f"mode=prefer; model={model}; cloud fallback=diizinkan"
+        detail = f"mode=prefer; model={model}; cloud fallback=diizinkan (dicatat)"
         if not explicit:
             detail += " (model lokal belum diset; efektif legacy)"
     else:
@@ -176,6 +189,120 @@ def check_local_first(env: Mapping[str, str] | None = None) -> Check:
     if warning.startswith("ALFA_LOCAL_FIRST="):
         status = "warn"
     return _make("Local-first", status, detail)
+
+
+def _embedding_backend(env: Mapping[str, str] | None = None) -> str:
+    """Backend embedding efektif; nilai tidak dikenal jatuh ke ``auto``."""
+    values = env if env is not None else os.environ
+    raw = (
+        str(values.get("ALFA_EMBED_BACKEND", "auto") or "auto")
+        .strip()
+        .lower()
+        .replace("_", "-")
+    )
+    return raw if raw in _EMBED_BACKENDS else "auto"
+
+
+def _ollama_configured(env: Mapping[str, str] | None = None) -> bool:
+    """True bila operator mengonfigurasi otak/embedding lokal secara eksplisit."""
+    values = env if env is not None else os.environ
+    offline = str(values.get("ALFA_OFFLINE_MODE", "")).strip().lower() in {
+        "1",
+        "on",
+        "true",
+    }
+    return bool(
+        offline
+        or str(values.get("ALFA_LOCAL_BRAIN_MODEL", "")).strip()
+        or str(values.get("OLLAMA_MODEL", "")).strip()
+        or str(values.get("ALFA_OLLAMA_EMBED_MODEL", "")).strip()
+        or _embedding_backend(values) == "ollama"
+    )
+
+
+def _ollama_endpoint(env: Mapping[str, str] | None = None) -> tuple[str, int]:
+    """Host/port Ollama dari URL otak/embedding; default localhost:11434."""
+    values = env if env is not None else os.environ
+    raw = (
+        str(values.get("ALFA_LOCAL_BRAIN_URL", "")).strip()
+        or str(values.get("OLLAMA_BASE_URL", "")).strip()
+        or str(values.get("ALFA_OLLAMA_EMBED_URL", "")).strip()
+        or _DEFAULT_OLLAMA_URL
+    )
+    candidate = raw if "://" in raw else f"http://{raw}"
+    try:
+        parsed = urlsplit(candidate)
+        host = parsed.hostname or "localhost"
+        port = parsed.port or (443 if parsed.scheme == "https" else 11434)
+    except ValueError:
+        return "localhost", 11434
+    return host, port
+
+
+def _probe_ollama(host: str, port: int, timeout: float = 0.3) -> bool:
+    """Cek TCP ke Ollama tanpa mengirim prompt atau membaca data."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def check_memory_v2(
+    env: Mapping[str, str] | None = None,
+    db_path: Path | str | None = None,
+) -> Check:
+    """Ringkas mode Memory v2, backend embedding, Ollama, dan jumlah baris."""
+    values = env if env is not None else os.environ
+    try:
+        from alfa.core import local_first
+        from alfa.memory.config import memory_mode
+        from alfa.memory.schema import memory_status
+    except (ImportError, AttributeError, ValueError) as exc:
+        return _make("Memory v2", "warn", f"status tidak tersedia: {exc}")
+
+    mode = memory_mode(values)
+    backend = _embedding_backend(values)
+    if _ollama_configured(values):
+        host, port = _ollama_endpoint(values)
+        reachable = _probe_ollama(host, port)
+        ollama = (
+            f"reachable ({host}:{port})"
+            if reachable
+            else f"unreachable ({host}:{port})"
+        )
+    else:
+        reachable = True
+        ollama = "tidak dikonfigurasi"
+
+    try:
+        status = memory_status(
+            str(db_path) if db_path is not None else None, env=values
+        )
+    except (ImportError, OSError, sqlite3.Error, ValueError, TypeError) as exc:
+        return _make("Memory v2", "warn", f"status gagal: {type(exc).__name__}")
+
+    sources = status["source_tables"]
+    detail = (
+        f"mode={mode}; embedding={backend}; ollama={ollama}; "
+        f"skema={'ada' if status['schema'] else 'belum ada'}; "
+        f"fakta={sources['knowledge_memory']}; "
+        f"chunk={sources['vector_knowledge_embeddings']}; "
+        f"meta={status['meta_rows']}; revisi={status['revision_rows']}"
+    )
+    if local_first.mode(values) == "strict":
+        detail += (
+            "; cakupan strict=otak/embedding/refleksi/graf "
+            "(tool web/integrasi tetap online)"
+        )
+
+    status_value: Status = "pass"
+    if mode != "off" and not status["schema"]:
+        status_value = "warn"
+        detail += "; jalankan `alfa memory backfill` agar recall v2 aktif"
+    if not reachable and _ollama_configured(values):
+        status_value = "warn"
+    return _make("Memory v2", status_value, detail)
 
 
 def check_optional_modules() -> Check:
@@ -311,6 +438,7 @@ def collect_checks(
         check_secrets(),
         check_env(env, _secret_key_names()),
         check_local_first(env),
+        check_memory_v2(env, database),
         check_optional_modules(),
         check_config_packs(),
         check_plugins(),

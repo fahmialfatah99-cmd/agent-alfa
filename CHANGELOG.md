@@ -46,6 +46,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     memanggil Gemini atau mengunduh model saat runtime.
   - Ekstraksi graf `strict` melewati Gemini dan memakai regex fallback;
     mode `prefer` mencatat `local_first_cloud_fallback` tanpa isi teks.
+  - CLI M5: `alfa memory recall <user> <query>` (`--limit`, `--tokens`,
+    `--category`, `--include-archived`, `--json`) dan
+    `alfa memory prune` (`--dry-run`, `--keep`, `--days`, `--json`).
+    Prune manual menyimpan 20 revisi terbaru per `(user_id, key_topic)`
+    dan 365 hari; tidak membuat skema baru bila sidecar belum ada.
+  - `alfa doctor` M5 menampilkan mode local-first, mode Memory v2, backend
+    embedding, status Ollama (reachable/unreachable/tidak dikonfigurasi),
+    jumlah fakta/chunk/meta/revisi, dan batas cakupan strict tanpa secret.
+  - Benchmark M5: fixture 40 query sintetis
+    `tests/fixtures/memory_v2/mrr_queries.json` dan
+    `scripts/bench_memory_v2.py`; MRR@5 v2 **0,9875** vs legacy 0,5000
+    (+97,5%), p95 10k chunk **142,9 ms** pada host 4 vCPU.
 - **7.0.0-alpha — Sovereign Runtime foundation (RFC-002)**:
   - `alfa.plugin_api` v1: manifest, health, state, context, protocol, error,
     dan validator; hanya bergantung pada stdlib.

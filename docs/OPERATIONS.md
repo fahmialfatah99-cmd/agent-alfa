@@ -70,11 +70,33 @@ bukan menggantung sampai timeout systemd.
 | Sesi dashboard invalid/kedaluwarsa | 30 hari | `ALFA_DASHBOARD_SESSION_RETENTION_DAYS` (`0` = nonaktif) |
 | Durable tasks | 30 hari | `ALFA_DURABLE_RETENTION_DAYS` |
 | Evidence ledger | 90 hari | `ALFA_EVIDENCE_RETENTION_DAYS` |
+| Revisi Memory v2 | 20/key + 365 hari | `ALFA_MEMORY_REVISIONS_KEEP`, `ALFA_MEMORY_REVISIONS_DAYS` |
 | Backup lokal | 7 harian + 4 mingguan | `scripts/backup_db.py` |
 | Riwayat chat | Tidak dihapus otomatis | hapus manual per thread / global |
 
 Pembersihan sesi dashboard berjalan saat startup. Untuk menerapkan retensi
 baru, restart **hanya** dashboard (bukan WhatsApp).
+
+### Memory v2 (opsional, default off)
+
+```bash
+# Status read-only; tidak membuat tabel sidecar
+venv/bin/alfa memory status --json
+
+# Backfill idempoten; selalu dry-run dulu di DB produksi
+venv/bin/alfa memory backfill --dry-run --json
+
+# Uji recall satu user (read-only pada mode off/shadow)
+venv/bin/alfa memory recall 12345 "warna favorit" --limit 5
+
+# Pangkas revisi manual; dry-run lebih dulu
+venv/bin/alfa memory prune --dry-run --json
+```
+
+`prune` hanya berjalan bila tabel `memory_revisions` sudah ada; perintah ini
+tidak membuat skema baru. Retensi default 20 revisi terbaru per
+`(user_id, key_topic)` dan 365 hari. Backfill nyata ke produksi wajib
+didahului `scripts/backup_db.py` dan persetujuan operator.
 
 ## 7. Backup dan restore
 

@@ -282,3 +282,132 @@ def test_collect_checks_includes_local_first(monkeypatch, tmp_path):
     local_checks = [check for check in checks if check.name == "Local-first"]
     assert len(local_checks) == 1
     assert "mode=off" in local_checks[0].detail
+
+
+def test_check_local_first_strict_states_coverage_without_stale_text():
+    result = doctor.check_local_first(
+        {"ALFA_LOCAL_FIRST": "strict", "ALFA_LOCAL_BRAIN_MODEL": "llama3"}
+    )
+
+    assert "cakupan=otak/embedding/refleksi/graf" in result.detail
+    assert "tool web/integrasi tetap online" in result.detail
+    assert "menyusul" not in result.detail
+
+
+def test_check_memory_v2_default_off_is_pass(tmp_path):
+    result = doctor.check_memory_v2({}, tmp_path / "belum-ada.db")
+
+    assert result.status == "pass"
+    assert "mode=off" in result.detail
+    assert "embedding=auto" in result.detail
+    assert "ollama=tidak dikonfigurasi" in result.detail
+
+
+def test_check_memory_v2_reports_counts(tmp_path):
+    from alfa.memory.schema import ensure_memory_schema
+
+    path = tmp_path / "agent_data.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "CREATE TABLE knowledge_memory ("
+            "id INTEGER PRIMARY KEY, user_id INTEGER, category TEXT, "
+            "key_topic TEXT, content TEXT, updated_at DATETIME)"
+        )
+        conn.execute(
+            "CREATE TABLE vector_knowledge_embeddings ("
+            "id INTEGER PRIMARY KEY, user_id INTEGER, doc_title TEXT, "
+            "chunk_index INTEGER, chunk_text TEXT, embedding_json TEXT, "
+            "category TEXT, created_at DATETIME)"
+        )
+        conn.execute(
+            "INSERT INTO knowledge_memory "
+            "(id, user_id, category, key_topic, content) "
+            "VALUES (1, 10, 'general', 'warna', 'biru')"
+        )
+        conn.execute(
+            "INSERT INTO vector_knowledge_embeddings "
+            "(id, user_id, doc_title, chunk_index, chunk_text, embedding_json) "
+            "VALUES (1, 10, 'dok', 0, 'isi', '[]')"
+        )
+    ensure_memory_schema(str(path))
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO memory_revisions "
+            "(user_id, source_table, source_id, key_topic, category, "
+            "content, content_hash) "
+            "VALUES (10, 'knowledge_memory', 1, 'warna', 'general', 'biru', 'x')"
+        )
+
+    result = doctor.check_memory_v2({}, path)
+
+    assert result.status == "pass"
+    assert "fakta=1" in result.detail
+    assert "chunk=1" in result.detail
+    assert "revisi=1" in result.detail
+    assert "skema=ada" in result.detail
+
+
+def test_check_memory_v2_on_without_schema_is_warn(tmp_path):
+    result = doctor.check_memory_v2(
+        {"ALFA_MEMORY_V2": "on"}, tmp_path / "belum-ada.db"
+    )
+
+    assert result.status == "warn"
+    assert "alfa memory backfill" in result.detail
+
+
+def test_check_memory_v2_strict_reports_ollama_and_coverage(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(doctor, "_probe_ollama", lambda *_: True)
+
+    result = doctor.check_memory_v2(
+        {
+            "ALFA_LOCAL_FIRST": "strict",
+            "ALFA_LOCAL_BRAIN_MODEL": "llama3",
+            "ALFA_LOCAL_BRAIN_URL": "http://127.0.0.1:11434/v1",
+        },
+        tmp_path / "belum-ada.db",
+    )
+
+    assert result.status == "pass"
+    assert "ollama=reachable (127.0.0.1:11434)" in result.detail
+    assert "cakupan strict=otak/embedding/refleksi/graf" in result.detail
+
+
+def test_check_memory_v2_unreachable_ollama_is_warn(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "_probe_ollama", lambda *_: False)
+
+    result = doctor.check_memory_v2(
+        {"ALFA_MEMORY_V2": "on", "ALFA_OLLAMA_EMBED_MODEL": "nomic"},
+        tmp_path / "belum-ada.db",
+    )
+
+    assert result.status == "warn"
+    assert "ollama=unreachable" in result.detail
+    assert "memory backfill" in result.detail
+
+
+def test_check_memory_v2_never_leaks_secret(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "_probe_ollama", lambda *_: True)
+
+    result = doctor.check_memory_v2(
+        {
+            "ALFA_LOCAL_FIRST": "strict",
+            "ALFA_LOCAL_BRAIN_MODEL": "llama3",
+            "GEMINI_API_KEY": "rahasia-sekali",
+        },
+        tmp_path / "belum-ada.db",
+    )
+
+    assert "rahasia-sekali" not in result.detail
+
+
+def test_collect_checks_includes_memory_v2(monkeypatch, tmp_path):
+    monkeypatch.delenv("ALFA_KERNEL_PLUGINS", raising=False)
+
+    checks = doctor.collect_checks(root=tmp_path, env={})
+
+    memory_checks = [check for check in checks if check.name == "Memory v2"]
+    assert len(memory_checks) == 1
+    assert "mode=off" in memory_checks[0].detail
