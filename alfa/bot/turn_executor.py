@@ -52,7 +52,7 @@ from alfa.bot.pipeline import (
 )
 from alfa.bot.streamer import TelegramStreamer
 from alfa.core import brain as main_brain
-from alfa.core import database, token_usage
+from alfa.core import database, local_first, token_usage
 from alfa.core import permissions as permission_gate
 from alfa.core.brain.artifact_verify import apply_artifact_guard
 from alfa.core.brain.claim_grounding import apply_attribution_guard
@@ -371,14 +371,19 @@ async def _run_agent_turn_impl(
     )
 
     # 7. Call Gemini with Agent Tools and fast fallback chain
-    fallback_chain = [
-        m.strip()
-        for m in os.getenv(
-            "GEMINI_FALLBACK_MODELS",
-            "gemini-3.8-flash,gemini-flash-lite-latest,gemini-3.5-flash",
-        ).split(",")
-        if m.strip()
-    ]
+    # strict tidak boleh menyiapkan rantai fallback cloud sama sekali.
+    fallback_chain = (
+        []
+        if not local_first.allows_cloud("brain")
+        else [
+            m.strip()
+            for m in os.getenv(
+                "GEMINI_FALLBACK_MODELS",
+                "gemini-3.8-flash,gemini-flash-lite-latest,gemini-3.5-flash",
+            ).split(",")
+            if m.strip()
+        ]
+    )
 
     from alfa.core.brain.model_router import (
         required_capabilities,
@@ -450,6 +455,23 @@ async def _run_agent_turn_impl(
         )
         if reply_text:
             return str(reply_text)
+
+    if (
+        local_first.mode() == "prefer"
+        and (brain.get("provider") or "").lower() == "ollama"
+    ):
+        logger.info("local_first_cloud_fallback kind=brain")
+
+    # strict: otak lokal yang gagal tidak boleh diam-diam jatuh ke cloud.
+    if not local_first.allows_cloud("brain"):
+        logger.error(
+            "[LocalFirst] strict: otak lokal gagal; fallback cloud dilewati"
+        )
+        return (
+            "⚠️ **Otak lokal tidak merespons** (`ALFA_LOCAL_FIRST=strict`). "
+            "Pastikan Ollama berjalan dan model lokal tersedia. "
+            "Fallback cloud dinonaktifkan."
+        )
 
     if gemini_client is None:
         gemini_client, gkey_id, gkey_label = _resolve()

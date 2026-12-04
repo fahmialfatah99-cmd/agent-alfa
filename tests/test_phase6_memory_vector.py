@@ -15,6 +15,15 @@ import numpy as np
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _reset_embedding_model_cache():
+    from alfa.memory import vector
+
+    vector._clear_embedding_model_cache()
+    yield
+    vector._clear_embedding_model_cache()
+
+
 @pytest.fixture
 def vdb(tmp_path):
     from alfa.memory import vector
@@ -70,6 +79,7 @@ def test_local_subword_embedding():
 def test_attempt_local_library_embedding(monkeypatch):
     from alfa.memory import vector
 
+    vector._clear_embedding_model_cache()
     fake = types.ModuleType("fastembed")
 
     class TextEmbedding:
@@ -86,6 +96,7 @@ def test_attempt_local_library_embedding(monkeypatch):
     assert out[2] == 2
     assert out[0] == pytest.approx([0.6, 0.8])
 
+    vector._clear_embedding_model_cache()
     fake2 = types.ModuleType("sentence_transformers")
 
     class SentenceTransformer:
@@ -103,13 +114,16 @@ def test_attempt_local_library_embedding(monkeypatch):
     assert out[0] == pytest.approx([0.0, 1.0])
 
     monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+    vector._clear_embedding_model_cache()
     assert vector._attempt_local_library_embedding("halo") is None
 
 
 def test_get_text_embedding_meta_gemini(monkeypatch):
     from alfa.memory import vector
 
-    monkeypatch.setattr(vector, "_attempt_local_library_embedding", lambda text: None)
+    monkeypatch.setattr(
+        vector, "_attempt_local_library_embedding", lambda text, **_kwargs: None
+    )
     monkeypatch.setenv("GEMINI_API_KEY", "k")
 
     class Models:
@@ -161,7 +175,9 @@ def test_get_text_embedding_meta_gemini(monkeypatch):
 def test_embedding_without_key_falls_back(monkeypatch):
     from alfa.memory import vector
 
-    monkeypatch.setattr(vector, "_attempt_local_library_embedding", lambda text: None)
+    monkeypatch.setattr(
+        vector, "_attempt_local_library_embedding", lambda text, **_kwargs: None
+    )
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     vec, model, dim = vector.get_text_embedding_with_meta("teks", dim=16)
     assert model == "local-subword-bm25" and dim == 16

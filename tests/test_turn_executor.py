@@ -17,6 +17,7 @@ gate, router model, dan pipeline. Yang diuji adalah *kontrak perilaku*:
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import sqlite3
 import time
@@ -931,3 +932,41 @@ class TestMemoryV2Branch:
         assert captured["memories"] == ["memori A"]
         assert captured["recall"] is None
         assert scheduled == [(42, "halo", ["memori A"])]
+
+
+class TestLocalFirstStrict:
+    """Guard M4: strict tidak boleh menyiapkan/menjalankan fallback cloud."""
+
+    async def test_strict_skips_gemini_and_alt_provider(self, env, monkeypatch):
+        monkeypatch.setenv("ALFA_LOCAL_FIRST", "strict")
+        env.brain.provider = "openrouter"
+        monkeypatch.setattr(te, "_openai_compat_turn", AsyncMock(return_value=""))
+        seen: dict[str, object] = {}
+
+        def _route(**kwargs):
+            seen["fallback_chain"] = kwargs["fallback_chain"]
+            return ["gemini-test"]
+
+        monkeypatch.setattr(
+            "alfa.core.brain.model_router.route_candidate_models", _route
+        )
+
+        reply = await te._run_agent_turn_impl(42, "halo", chat_id=99)
+
+        assert "Otak lokal tidak merespons" in reply
+        assert env.models.calls == []
+        assert seen["fallback_chain"] == []
+        te._try_alt_provider_keys.assert_not_awaited()
+
+    async def test_prefer_logs_cloud_fallback_when_local_brain_fails(
+        self, env, monkeypatch, caplog
+    ):
+        monkeypatch.setenv("ALFA_LOCAL_FIRST", "prefer")
+        env.brain.provider = "ollama"
+        monkeypatch.setattr(te, "_openai_compat_turn", AsyncMock(return_value=""))
+
+        with caplog.at_level(logging.INFO, logger=te.logger.name):
+            reply = await te._run_agent_turn_impl(42, "halo", chat_id=99)
+
+        assert reply == "jawaban model"
+        assert "local_first_cloud_fallback kind=brain" in caplog.text

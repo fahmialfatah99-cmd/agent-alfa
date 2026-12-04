@@ -11,6 +11,7 @@ from alfa.bot.config import (
     MEETING_FABRICATION_MARKERS,
 )
 from alfa.bot.helpers import _meetings_count
+from alfa.core import local_first
 from alfa.core.perm.gate import gate_is_interactive
 from alfa.core.runtime_ctx import get_persist_history
 
@@ -248,6 +249,11 @@ async def try_alt_provider_keys(
             "(deny-by-default) — jalur fallback tidak boleh berjalan tanpa gate."
         )
         return None
+    if not local_first.allows_cloud("brain"):
+        logger.warning(
+            "[Fallback] dilewati: ALFA_LOCAL_FIRST=strict (cloud dilarang)"
+        )
+        return ""
     try:
         alt_keys = db.list_active_keys_sync(exclude_provider="gemini")
     except (sqlite3.Error, TypeError, ValueError, AttributeError):
