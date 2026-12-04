@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "user_id": 7001,
+  "description": "40 query sintetis berlabel untuk benchmark MRR@5 Memory v2. Tidak memuat data produksi.",
+  "queries": [
+    {
+      "id": "q01",
+      "query": "warna favorit",
+      "relevant": ["warna favorit"],
+      "content": "warna favorit saya adalah Biru.",
+      "category": "preference"
+    },
+    {
+      "id": "q02",
+      "query": "makanan favorit",
+      "relevant": ["makanan favorit"],
+      "content": "makanan favorit saya adalah Nasi goreng.",
+      "category": "preference"
+    },
+    {
+      "id": "q03",
+      "query": "minuman favorit",
+      "relevant": ["minuman favorit"],
+      "content": "minuman favorit saya adalah Kopi tubruk.",
+      "category": "preference"
+    },
+    {
+      "id": "q04",
+      "query": "kota asal",
+      "relevant": ["kota asal"],
+      "content": "kota asal saya adalah Bandung.",
+      "category": "personal"
+    },
+    {
+      "id": "q05",
+      "query": "tanggal lahir",
+      "relevant": ["tanggal lahir"],
+      "content": "tanggal lahir saya adalah 14 Agustus 1990.",
+      "category": "personal"
+    },
+    {
+      "id": "q06",
+      "query": "nama anak",
+      "relevant": ["nama anak"],
+      "content": "nama anak saya adalah Alya.",
+      "category": "personal"
+    },
+    {
+      "id": "q07",
+      "query": "pekerjaan",
+      "relevant": ["pekerjaan"],
+      "content": "pekerjaan saya adalah Teknisi jaringan.",
+      "category": "personal"
+    },
+    {
+      "id": "q08",
+      "query": "proyek listrik",
+      "relevant": ["proyek listrik"],
+      "content": "proyek listrik saya adalah Gardu Cempaka.",
+      "category": "project"
+    },
+    {
+      "id": "q09",
+      "query": "jadwal rapat",
+      "relevant": ["jadwal rapat"],
+      "content": "jadwal rapat saya adalah Senin pagi.",
+      "category": "project"
+    },
+    {
+      "id": "q10",
+      "query": "nomor telepon",
+      "relevant": ["nomor telepon"],
+      "content": "nomor telepon saya adalah 081234567890.",
+      "category": "personal"
+    },
+    {
+      "id": "q11",
+      "query": "alamat rumah",
+      "relevant": ["alamat rumah"],
+      "content": "alamat rumah saya adalah Jalan Melati 12.",
+      "category": "personal"
+    },
+    {
+      "id": "q12",
+      "query": "hobi akhir pekan",
+      "relevant": ["hobi akhir pekan"],
+      "content": "hobi akhir pekan saya adalah Bersepeda.",
+      "category": "preference"
+    },
+    {
+      "id": "q13",
+      "query": "mobil keluarga",
+      "relevant": ["mobil keluarga"],
+      "content": "mobil keluarga saya adalah Toyota Avanza.",
+      "category": "personal"
+    },
+    {
+      "id": "q14",
+      "query": "motor harian",
+      "relevant": ["motor harian"],
+      "content": "motor harian saya adalah Honda Vario.",
+      "category": "personal"
+    },
+    {
+      "id": "q15",
+      "query": "nama kucing",
+      "relevant": ["nama kucing"],
+      "content": "nama kucing saya adalah Si Belang.",
+      "category": "personal"
+    },
+    {
+      "id": "q16",
+      "query": "alergi makanan",
+      "relevant": ["alergi makanan"],
+      "content": "alergi makanan saya adalah Kacang tanah.",
+      "category": "sensitive"
+    },
+    {
+      "id": "q17",
+      "query": "obat rutin",
+      "relevant": ["obat rutin"],
+      "content": "obat rutin saya adalah Vitamin D.",
+      "category": "sensitive"
+    },
+    {
+      "id": "q18",
+      "query": "golongan darah",
+      "relevant": ["golongan darah"],
+      "content": "golongan darah saya adalah O.",
+      "category": "sensitive"
+    },
+    {
+      "id": "q19",
+      "query": "ukuran sepatu",
+      "relevant": ["ukuran sepatu"],
+      "content": "ukuran sepatu saya adalah 42.",
+      "category": "personal"
+    },
+    {
+      "id": "q20",
+      "query": "ukuran baju",
+      "relevant": ["ukuran baju"],
+      "content": "ukuran baju saya adalah L.",
+      "category": "personal"
+    },
+    {
+      "id": "q21",
+      "query": "lagu favorit",
+      "relevant": ["lagu favorit"],
+      "content": "lagu favorit saya adalah Ruang Rindu.",
+      "category": "preference"
+    },
+    {
+      "id": "q22",
+      "query": "film favorit",
+      "relevant": ["film favorit"],
+      "content": "film favorit saya adalah Laskar Pelangi.",
+      "category": "preference"
+    },
+    {
+      "id": "q23",
+      "query": "buku favorit",
+      "relevant": ["buku favorit"],
+      "content": "buku favorit saya adalah Bumi Manusia.",
+      "category": "preference"
+    },
+    {
+      "id": "q24",
+      "query": "bahasa pemrograman",
+      "relevant": ["bahasa pemrograman"],
+      "content": "bahasa pemrograman saya adalah Python.",
+      "category": "project"
+    },
+    {
+      "id": "q25",
+      "query": "editor kode",
+      "relevant": ["editor kode"],
+      "content": "editor kode saya adalah Neovim.",
+      "category": "project"
+    },
+    {
+      "id": "q26",
+      "query": "server lokal",
+      "relevant": ["server lokal"],
+      "content": "server lokal saya adalah Ollama.",
+      "category": "project"
+    },
+    {
+      "id": "q27",
+      "query": "model otak",
+      "relevant": ["model otak"],
+      "content": "model otak saya adalah Hermes3.",
+      "category": "project"
+    },
+    {
+      "id": "q28",
+      "query": "target lari",
+      "relevant": ["target lari"],
+      "content": "target lari saya adalah 10 kilometer.",
+      "category": "project"
+    },
+    {
+      "id": "q29",
+      "query": "jadwal gym",
+      "relevant": ["jadwal gym"],
+      "content": "jadwal gym saya adalah Selasa Kamis.",
+      "category": "project"
+    },
+    {
+      "id": "q30",
+      "query": "makanan pantangan",
+      "relevant": ["makanan pantangan"],
+      "content": "makanan pantangan saya adalah Gorengan.",
+      "category": "sensitive"
+    },
+    {
+      "id": "q31",
+      "query": "kopi pesanan",
+      "relevant": ["kopi pesanan"],
+      "content": "kopi pesanan saya adalah Tanpa gula.",
+      "category": "preference"
+    },
+    {
+      "id": "q32",
+      "query": "teh pesanan",
+      "relevant": ["teh pesanan"],
+      "content": "teh pesanan saya adalah Lemon.",
+      "category": "preference"
+    },
+    {
+      "id": "q33",
+      "query": "baju kerja",
+      "relevant": ["baju kerja"],
+      "content": "baju kerja saya adalah Kemeja putih.",
+      "category": "personal"
+    },
+    {
+      "id": "q34",
+      "query": "sepatu kerja",
+      "relevant": ["sepatu kerja"],
+      "content": "sepatu kerja saya adalah Hitam.",
+      "category": "personal"
+    },
+    {
+      "id": "q35",
+      "query": "rute kantor",
+      "relevant": ["rute kantor"],
+      "content": "rute kantor saya adalah Lewat tol.",
+      "category": "personal"
+    },
+    {
+      "id": "q36",
+      "query": "lokasi parkir",
+      "relevant": ["lokasi parkir"],
+      "content": "lokasi parkir saya adalah Basement.",
+      "category": "personal"
+    },
+    {
+      "id": "q37",
+      "query": "wifi rumah",
+      "relevant": ["wifi rumah"],
+      "content": "wifi rumah saya adalah IndiHome.",
+      "category": "personal"
+    },
+    {
+      "id": "q38",
+      "query": "daya listrik",
+      "relevant": ["daya listrik"],
+      "content": "daya listrik saya adalah 1300 watt.",
+      "category": "personal"
+    },
+    {
+      "id": "q39",
+      "query": "bunga favorit",
+      "relevant": ["bunga favorit"],
+      "content": "bunga favorit saya adalah Melati.",
+      "category": "preference"
+    },
+    {
+      "id": "q40",
+      "query": "hewan favorit",
+      "relevant": ["hewan favorit"],
+      "content": "hewan favorit saya adalah Kucing.",
+      "category": "preference"
+    }
+  ]
+}
