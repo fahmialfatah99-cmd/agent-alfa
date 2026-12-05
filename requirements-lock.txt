@@ -221,7 +221,7 @@ python-multipart==0.0.32
 python-pptx==1.0.2
 python-telegram-bot==22.8
 pytweening==1.2.0
-PyYAML==6.0.3
+PyYAML==6.0.4
 qrcode==8.2
 queuelib==1.9.0
 rank-bm25==0.2.2
