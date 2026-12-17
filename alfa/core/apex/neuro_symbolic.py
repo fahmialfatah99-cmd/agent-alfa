@@ -1,9 +1,10 @@
 """
-Level 5+ Neuro-Symbolic Verification & Mathematical Proof Engine for ALFA OS.
+Deterministic arithmetic & limited domain-constraint verifier for ALFA OS.
 
-Combines Neural LLM generation with a deterministic Symbolic AST Mathematical Solver
-and Domain Constraint Verifier to guarantee 0% numerical/logical hallucination
-on logistics, material counts, and financial/spreadsheet calculations.
+Memeriksa persamaan aritmatika eksplisit via AST/evaluator aman dan mengecek
+beberapa invariant domain yang dikonfigurasi (mis. rekonsiliasi tiang Lahat).
+Modul ini TIDAK menjamin 0% halusinasi: hanya pola angka/constraint yang bisa
+dievaluasi secara deterministik yang bisa ditangkap dan dikoreksi.
 """
 
 from __future__ import annotations
@@ -97,7 +98,7 @@ _EQUATION_PATTERN = re.compile(
 def verify_arithmetic_equations_in_text(text: str) -> tuple[str, list[dict[str, Any]]]:
     """
     Scan text for explicit arithmetic equations (e.g. '68 - 7 = 62' or '61 + 99 = 170'),
-    prove each equation via the AST solver, and automatically correct any miscalculation in-place.
+    evaluate each equation with the safe AST solver, and correct detected miscalculations in-place.
     Uses native Rust acceleration (alfa_accel) when available with automatic Python fallback.
     """
     if not text:
@@ -144,17 +145,21 @@ def verify_arithmetic_equations_in_text(text: str) -> tuple[str, list[dict[str, 
 
 def verify_and_prove_response(user_prompt: str, reply_text: str) -> dict[str, Any]:
     """
-    NEURO-SYMBOLIC VERIFICATION GATE:
-    1. Proves all explicit arithmetic equations in `reply_text` via AST evaluation.
-    2. Verifies domain constraint invariants (e.g., Lahat pole reconciliation) against symbolic ground truth.
-    3. Auto-repairs any numerical discrepancy before the message reaches the user.
+    Deterministic verification terbatas (bukan penjamin 0% halusinasi):
+    1. Mengevaluasi ulang persamaan aritmatika eksplisit di `reply_text` via AST.
+    2. Mengecek invariant domain terkonfigurasi (mis. rekonsiliasi tiang Lahat);
+       bukan verifikasi fakta umum atau ground truth eksternal.
+    3. Memperbaiki ketidakcocokan angka yang terdeteksi sebelum pesan ke user.
     """
+    check_scope = "arithmetic_ast_and_configured_domain_invariants_only"
     if not reply_text:
         return {
             "is_valid": True,
             "corrected_reply": reply_text,
             "violations": [],
             "symbolic_proofs": [],
+            "verification_scope": check_scope,
+            "zero_hallucination_guarantee": False,
         }
 
     violations: list[str] = []
@@ -220,14 +225,17 @@ def verify_and_prove_response(user_prompt: str, reply_text: str) -> dict[str, An
         "corrected_reply": updated_reply,
         "violations": violations,
         "symbolic_proofs": proofs,
+        "verification_scope": check_scope,
+        "zero_hallucination_guarantee": False,
     }
 
 
 def audit_excel_formula_integrity(xlsx_path: str) -> dict[str, Any]:
     """
-    Phase 2 Perfection: Symbolic Excel Formula & Anti-Circular Reference Auditor.
-    Inspects all sheets in `xlsx_path` using openpyxl, counting dynamic formulas
-    and verifying 0 self-referencing / circular cells.
+    Audit formula Excel & deteksi referensi sirkular.
+    Memindai semua sheet di `xlsx_path` via openpyxl, menghitung formula, dan
+    mendeteksi sel self-referencing / rentang yang memuat selnya sendiri.
+    Hasil adalah audit statis, bukan jaminan 100% bebas error formula.
     """
     import os
 
@@ -279,9 +287,11 @@ def audit_excel_formula_integrity(xlsx_path: str) -> dict[str, Any]:
 
 def sync_symbolic_constraints_from_master_ledgers(workspace_dir: str | None = None) -> dict[str, Any]:
     """
-    Scan all `Master_Laporan_Cluster_*.xlsx` files in `sandbox_workspace`,
-    audit their formula integrity (0 circular references), and synchronize
-    symbolic constraints across all active clusters.
+    Scan `Master_Laporan_Cluster_*.xlsx` / `rekap*.xlsx` di `sandbox_workspace`
+    dan audit integritas formula (deteksi referensi sirkular).
+
+    Fungsi ini AUDIT-ONLY: tidak memperbarui atau menyinkronkan
+    ``SYMBOLIC_LOGISTICS_CONSTRAINTS`` (lihat ``constraints_updated``).
     """
     import os
 
@@ -301,5 +311,7 @@ def sync_symbolic_constraints_from_master_ledgers(workspace_dir: str | None = No
         "active_symbolic_clusters": list(SYMBOLIC_LOGISTICS_CONSTRAINTS.keys()),
         "audited_ledgers_count": len(audited_files),
         "audited_ledgers": audited_files,
+        "constraints_updated": False,
+        "audit_only": True,
     }
 

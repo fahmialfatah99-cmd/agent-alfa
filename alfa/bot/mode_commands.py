@@ -21,6 +21,7 @@ from telegram.ext import ContextTypes
 from alfa.bot.config import is_authorized
 from alfa.bot.helpers import safe_send_message
 from alfa.core import database
+from alfa.core.model_defaults import resolve_live_model
 
 logger = logging.getLogger("TelegramAIAgent")
 
@@ -540,7 +541,7 @@ async def persona_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "VALUES (?, 0, ?, ?) "
             "ON CONFLICT(user_id) DO UPDATE SET system_prompt_override = excluded.system_prompt_override, "
             "model_name = excluded.model_name",
-            (user_id, sys_inst, matched.get("model", "gemini-3.5-flash")),
+            (user_id, sys_inst, resolve_live_model(matched.get("model"))),
         )
         conn.commit()
     await safe_send_message(

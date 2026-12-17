@@ -9,6 +9,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from alfa.core.model_defaults import resolve_live_model
 from alfa.tools.registry import register_tool
 
 #: Error realistis saat mengekstrak teks berkas.
@@ -177,7 +178,7 @@ def transcribe_field_voice_note(
         audio_part = types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
         gemini_raw_inputs: list[Any] = [audio_part, prompt]
         response = client.models.generate_content(
-            model=model or "gemini-2.5-flash",
+            model=resolve_live_model(model),
             contents=gemini_raw_inputs,
         )
 
@@ -337,7 +338,7 @@ def parse_delivery_order_document(
                 img_part = types.Part.from_bytes(data=img_bytes, mime_type="image/png")
                 vision_inputs: list[Any] = [img_part, vision_prompt]
                 resp = client.models.generate_content(
-                    model=model or "gemini-2.5-flash",
+                    model=resolve_live_model(model),
                     contents=vision_inputs,
                 )
                 clean_json = re.sub(r"^```json\s*|^```\s*|```$", "", (getattr(resp, "text", "") or "").strip(), flags=re.MULTILINE).strip()
@@ -491,7 +492,7 @@ def inspect_field_surat_jalan_image(
                 # tidak bergantung versi stub (type: ignore bisa "unused").
                 contents_payload: Any = [img_part, str(vision_prompt)]
                 resp = client.models.generate_content(
-                    model=model or "gemini-2.5-flash",
+                    model=resolve_live_model(model),
                     contents=contents_payload,
                 )
                 raw_text = (getattr(resp, "text", "") or "").strip()

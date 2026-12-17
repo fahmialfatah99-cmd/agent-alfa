@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from alfa.core import database
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
 from alfa.dashboard.common import safe_int
 from alfa.dashboard.routes.auth import require_admin
 
@@ -44,7 +45,7 @@ async def add_api_key_endpoint(payload: dict[str, Any], request: Request):
     name = payload.get("name")
     provider = payload.get("provider", "gemini")
     api_key = payload.get("api_key")
-    default_model = payload.get("default_model", "gemini-3.5-flash")
+    default_model = payload.get("default_model", DEFAULT_GEMINI_MODEL)
     base_url = payload.get("base_url", "")
     set_active = payload.get("set_active", True)
 

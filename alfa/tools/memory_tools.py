@@ -5,6 +5,7 @@ import os
 from typing import Any
 
 from alfa.core import database
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
 from alfa.core.runtime_ctx import (
     current_user_id_var,
     get_current_user_id,
@@ -333,11 +334,11 @@ def manage_document_context_cache(
     file_path: str = "",
     doc_title: str = "",
     ttl_minutes: int = 60,
-    model: str = "gemini-2.5-flash",
+    model: str = DEFAULT_GEMINI_MODEL,
 ) -> dict[str, Any]:
     """
     UPGRADE TAHAP 2: Gemini Server-Side Context Caching Controller.
-    Caches large documents (> 10,000 tokens) in server memory to cut token costs by ~80%
+    Caches large documents (> 10,000 tokens) in server memory to cut token costs by up to ~80%
     and accelerate multi-turn queries.
 
     Args:
@@ -345,7 +346,7 @@ def manage_document_context_cache(
         file_path: Path to large document file or text content.
         doc_title: Label for the cached document.
         ttl_minutes: Cache time-to-live in minutes (default: 60).
-        model: Gemini model supporting caching (default: 'gemini-2.5-flash').
+        model: Gemini model supporting caching (default live: 'gemini-3.8-flash').
     """
     try:
         from alfa.memory import context_cache

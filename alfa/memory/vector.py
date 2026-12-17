@@ -1,7 +1,11 @@
 """
-Semantic Vector Memory & Hybrid RAG Engine for ALFA Sovereign AI Bot.
-Provides vector embeddings, semantic search, sliding-window chunking, and document ingestion
-for permanent long-term memory across chat turns, documents, and research notes.
+Hybrid retrieval memory (dense vector + BM25) untuk ALFA Sovereign AI Bot.
+
+Mendukung embedding dari backend yang tersedia (Ollama/fastembed/sentence-transformers/
+Gemini) dengan fallback offline berupa feature-hashing subword/character n-gram
+(MD5/SHA-256) plus skoring leksikal BM25. Saat fallback lokal dipakai, kemiripan
+yang dihitung adalah kemiripan fitur leksikal ter-hash, BUKAN semantic embedding
+neural. Modul ini juga menyediakan chunking dan ingestion dokumen.
 """
 
 import collections
@@ -129,9 +133,10 @@ init_vector_db()
 
 def _local_subword_embedding(text: str, dim: int = 768) -> list[float]:
     """
-    High-quality deterministic subword & character n-gram hashing dense vectorizer
-    with positional dampening and BM25-style term frequency saturation.
-    Produces a normalized dense unit vector of dimension `dim` (default 768) for offline fallback.
+    Deterministic feature-hashing vectorizer (bukan model neural semantic):
+    hash kata (MD5) + character n-gram (SHA-256) ke bucket dimensi `dim`, dengan
+    positional dampening dan BM25-style term frequency saturation, lalu L2-normalize.
+    Dipakai sebagai fallback offline murah; nama model tetap ``local-subword-bm25``.
     """
     if not text or not text.strip():
         return [0.0] * dim
@@ -490,7 +495,7 @@ def get_text_embedding(text: str, dim: int = 768) -> list[float]:
     1. Ollama lokal bila ``ALFA_OLLAMA_EMBED_MODEL`` diisi.
     2. Local embedding library if available (fastembed / sentence_transformers).
     3. Gemini API (gemini-embedding-001) if allowed and API key is present.
-    4. Deterministic local subword dense vectorizer as reliable zero-cost offline engine.
+    4. Fallback offline: feature-hashing subword/BM25 (leksikal ter-hash, bukan neural).
     """
     vec, _model, _dim = get_text_embedding_with_meta(text, dim=dim)
     return vec
@@ -605,7 +610,7 @@ def ingest_document(
     if not text_content:
         return {"status": "error", "message": "Konten dokumen kosong."}
 
-    # Contextual semantic chunking (preserves Markdown headings, tables, breadcrumbs)
+    # Contextual chunking (mempertahankan heading Markdown, tabel, breadcrumb)
     chunks = chunk_document_contextual(
         text_content, doc_title=title, chunk_size=500, overlap=60
     )
@@ -763,7 +768,7 @@ def rerank_results(
         final_rerank_score = round(min(1.0, 0.5 * hybrid + score_boost), 4)
         c_copy = dict(c)
         c_copy["rerank_score"] = final_rerank_score
-        c_copy["match_reasons"] = reasons if reasons else ["Vector semantic similarity"]
+        c_copy["match_reasons"] = reasons if reasons else ["Similarity match (vector/lexical)"]
         reranked.append(c_copy)
 
     # Sort primarily by rerank_score, then by similarity_score
@@ -785,8 +790,9 @@ def semantic_search(
     rerank: bool = True,
 ) -> list[dict[str, Any]]:
     """
-    Perform fast hybrid semantic search (dense vector + sparse BM25 + reranking)
-    across all stored vector knowledge chunks.
+    Hybrid retrieval lintas chunk: cosine similarity vektor tersimpan + skor
+    leksikal BM25 + reranking. Bila embedding fallback lokal yang dipakai,
+    similarity mencerminkan fitur leksikal ter-hash, bukan model semantic neural.
     """
     target_db = _resolve_db_path(db_path)
     init_vector_db(target_db)
@@ -1139,7 +1145,7 @@ def search_vector_memory(
     category: str | None = None,
     db_path: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Search vector memory using semantic search (alias for semantic_search)."""
+    """Alias hybrid retrieval untuk semantic_search (dense vector + BM25/leksikal)."""
     return semantic_search(
         user_id=user_id, query=query, top_k=top_k, category=category, db_path=db_path
     )

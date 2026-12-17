@@ -1,16 +1,17 @@
 """
-Level 5+ Sovereign Cognitive Apex & General-Purpose Frontier Engine for ALFA OS.
+Apex tools & status aggregator untuk ALFA OS (cakupan terbatas, rule-based).
 
-Unifies all Core & Universal General-Purpose Pillars:
-1. Neuro-Symbolic Verification Engine (0% Numerical Hallucination via AST Solver & Excel Auditor)
-2. Offline 'Dreaming Mode' & Deterministic Fast-Path Compiler (Sub-ms 0-token execution)
-3. Predictive Operational World-Model (Pre-emptive anomaly detection)
-4. Shadow-Git Canary Self-Evolution (3-Stage verified dynamic tool synthesis & auto-rollback)
-5. Adaptive Hardware & Thermal Governor (Host-aware resource & quarantine protection)
-6. Universal Vision Computer-Use Engine (`computer_use.py` — Coordinate Grid Vision & GUI Operator)
-7. Episodic Temporal GraphRAG Second Brain (`temporal_graphrag.py` — Multi-Hop Knowledge Graph)
-8. Autonomous Full-Stack Software Factory (`software_factory.py` — Devin-Grade E2E Verifier & Auto-Healer)
-9. Resilient Cloud-Local Media & Ledger Vault (`cloud_rescue.py`)
+Kumpulan modul dengan batasan eksplisit:
+1. Verifikasi aritmatika deterministic & audit formula Excel (bukan jaminan 0% halusinasi).
+2. Kompilasi fast-path regex dari skill (bukan model neural Dreamer/MuZero).
+3. Analisis anomali operasional berbasis aturan heuristik (bukan prediksi ML).
+4. Canary tool synthesis dengan gate AST/kompilasi/smoke dan rollback best-effort.
+5. Hardware & thermal governor (telemetri host + proteksi service terkarantina).
+6. Vision computer-use helper (capture grid + aksi GUI via backend yang tersedia).
+7. Temporal knowledge graph dengan retrieval token-match BFS 1/2-hop (tanpa embedding/LLM).
+8. Software factory: builder + verifikasi statis AST/HTML + live HTTP smoke test
+   (bukan jaminan production-ready).
+9. Cloud-local media vault: backup lokal; upload cloud hanya bila diaktifkan eksplisit.
 """
 
 from __future__ import annotations
@@ -103,7 +104,7 @@ def _register_tool(category: str = "agent"):
 
 
 def initialize_apex_engine() -> dict[str, Any]:
-    """Initialize all Level 5+ Apex & General-Purpose tables."""
+    """Initialize seluruh tabel Apex (dreaming, world model, canary, vault, graph, factory)."""
     init_dreaming_tables()
     init_world_model_tables()
     init_canary_tables()
@@ -115,7 +116,7 @@ def initialize_apex_engine() -> dict[str, Any]:
 
 
 def get_apex_full_status() -> dict[str, Any]:
-    """Aggregate comprehensive telemetry across all Level 5+ Cognitive Apex & General Frontier pillars."""
+    """Agregasi telemetri modul Apex; angka estimasi ditandai di metadata modulnya."""
     initialize_apex_engine()
     gov = get_hardware_governor_state()
     dream = get_dreaming_metrics()
@@ -130,7 +131,7 @@ def get_apex_full_status() -> dict[str, Any]:
 
     return {
         "status": "success",
-        "autonomy_level": "Level 5+ (Universal Sovereign Cognitive Apex)",
+        "autonomy_level": "Level 5+ (label internal; modul rule-based/deterministik, bukan AGI)",
         "rust_acceleration": {
             "active": is_neuro_symbolic_rust_accelerated(),
             "modules": {
@@ -158,7 +159,7 @@ def get_apex_full_status() -> dict[str, Any]:
     }
 
 
-# --- Registered Level 5+ Agent Tools ---
+# --- Registered Apex Agent Tools ---
 
 @_register_tool(category="agent")
 def apex_synthesize_dynamic_tool(
@@ -187,9 +188,10 @@ def apex_neuro_symbolic_verify(
     context_prompt: str = "",
 ) -> dict[str, Any]:
     """
-    PEMBUKTIAN MATEMATIKA & FAKTA NEURO-SIMBOLIK (0% HALLUCINATION PROVER):
-    Mengevaluasi ekspresi matematika menggunakan AST Solver deterministik serta memvalidasi
-    klaim angka terhadap invarian database.
+    VERIFIKASI ARITMATIKA & INVARIAN DOMAIN TERBATAS:
+    Mengevaluasi ekspresi matematika via AST solver deterministik dan mengecek
+    invariant domain terkonfigurasi (mis. total tiang Lahat). Bukan prover fakta
+    umum dan bukan jaminan 0% halusinasi.
     """
     direct_val = safe_ast_math_eval(text_or_equation)
     proof_res = verify_and_prove_response(context_prompt, text_or_equation)
@@ -203,9 +205,10 @@ def apex_neuro_symbolic_verify(
 @_register_tool(category="agent")
 def apex_run_dreaming_consolidation() -> dict[str, Any]:
     """
-    KOMPILASI FAST-PATH & KONSOLIDASI MEMORI & PEMELIHARAAN OTONOM (APEX MAINTENANCE):
-    Menjalankan siklus konsolidasi penuh: mengkompilasi aturan menjadi Fast-Path (0 token),
-    mengaudit formula Excel, dan mengamankan berkas ke brankas lokal/cloud.
+    KOMPILASI FAST-PATH & PEMELIHARAAN BERKALA (APEX MAINTENANCE):
+    Mengompilasi aturan menjadi fast-path regex (tanpa panggilan LLM), mengaudit
+    formula Excel (audit-only), dan menyimpan salinan berkas ke brankas lokal
+    (upload cloud hanya bila diaktifkan eksplisit).
     """
     return run_autonomous_apex_maintenance(force=True)
 
@@ -213,9 +216,9 @@ def apex_run_dreaming_consolidation() -> dict[str, Any]:
 @_register_tool(category="agent")
 def apex_system_telemetry() -> dict[str, Any]:
     """
-    TELEMETRI PENUH LEVEL 5+ SOVEREIGN COGNITIVE APEX:
-    Melihat status seluruh pilar otonom (Thermal Governor, Neuro-Symbolic Prover, Dreaming,
-    Temporal GraphRAG, Software Factory, dan Vision Computer-Use).
+    TELEMETRI APEX (SCOPE TERBATAS):
+    Melihat status modul (Thermal Governor, verifier aritmatika, fast-path regex,
+    Temporal GraphRAG token-match, Software Factory, dan Vision Computer-Use).
     """
     return get_apex_full_status()
 
@@ -251,9 +254,9 @@ def apex_temporal_graphrag_query(
     relation_target: str = "",
 ) -> dict[str, Any]:
     """
-    EPISODIC TEMPORAL GRAPHRAG SECOND BRAIN (OTAK KEDUA UNIVERSAL LINTAS WAKTU):
-    - mode='query': Mencari koneksi pengetahuan Multi-Hop (1-Hop & 2-Hop Bridge Discovery).
-    - mode='ingest': Mengekstrak entitas dan hubungan dari teks ke dalam Knowledge Graph.
+    TEMPORAL GRAPHRAG (TOKEN-MATCH BFS 1-HOP/2-HOP):
+    - mode='query': Mencari koneksi via kecocokan token substring (tanpa embedding/LLM/filter waktu).
+    - mode='ingest': Mengekstrak entitas/relasi via pola regex heuristik ke SQLite graph.
     - mode='link': Menghubungkan `relation_source` --[`relation_type`]--> `relation_target`.
     """
     m = (mode or "query").strip().lower()
@@ -272,10 +275,11 @@ def apex_software_factory_build(
     backend_py: str = "",
 ) -> dict[str, Any]:
     """
-    AUTONOMOUS FULL-STACK SOFTWARE FACTORY (DEVIN-GRADE APP BUILDER & E2E VERIFIER):
-    Membangun aplikasi web full-stack (`index.html` + `app.py` + `site.json`), melakukan
-    Self-Healing perbaikan struktur DOM/AST otomatis, dan memverifikasi kesiapan produksi
-    melalui 4-Stage E2E Quality Gate (termasuk Live HTTP 200 Smoke Test) serta mendaftarkannya ke `/sites`.
+    FULL-STACK APP BUILDER (STATIC VERIFIER + LIVE HTTP SMOKE):
+    Membangun aplikasi web full-stack (`index.html` + `app.py` + `site.json`),
+    menerapkan perbaikan struktur DOM/AST otomatis, lalu memverifikasi via
+    pemeriksaan statis AST/HTML dan live HTTP smoke test (bukan jaminan production-ready),
+    serta mendaftarkannya ke `/sites`.
 
     ATURAN MUTLAK ZERO-MOCKUP (WAJIB DIPATUHI):
     - DILARANG KERAS menulis tombol dummy yang hanya memanggil `alert(...)` atau menampilkan angka statis palsu!
@@ -446,11 +450,10 @@ def apex_repo_architect_build(
     atomic_rollback: bool = True,
 ) -> dict[str, Any]:
     """
-    DEVIN-CLASS MULTI-FILE REPOSITORY ARCHITECT:
-    Membangun atau memodifikasi repositori multi-folder/multi-file sekaligus secara atomik
-    (`files_json` berisi JSON object `{"src/app.py": "...", "tests/test_app.py": "...", "index.html": "..."}`),
-    memvalidasi seluruh AST/JSON/HTML, menjalankan `test_command` (misal `pytest`), mem-parsing stack-trace,
-    dan otomatis melakukan Atomic Rollback jika ada 1 saja bug atau tes yang gagal.
+    MULTI-FILE REPOSITORY BUILDER:
+    Membangun/memodifikasi repositori multi-folder dari `files_json`, memvalidasi
+    AST/JSON/HTML, menjalankan `test_command` (mis. `pytest`), mem-parsing stack-trace,
+    dan mencoba rollback best-effort ke snapshot sebelumnya bila terjadi kegagalan.
     """
     import json
 

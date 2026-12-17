@@ -196,7 +196,7 @@ def test_models_for_key_gemini_empty_response_uses_fallback(monkeypatch, sa):
     monkeypatch.setattr(sa.database, "decrypt_key", lambda value: "rahasia")
     monkeypatch.setattr(httpx, "AsyncClient", EmptyClient)
     out = asyncio.run(sa.models_for_key(MagicMock(), key_id))
-    assert "gemini-3.6-flash" in out["models"]
+    assert "gemini-3.8-flash" in out["models"]
 
 
 def test_models_for_key_openai_compatible(monkeypatch, sa):
@@ -278,7 +278,7 @@ def test_antigravity_apply_existing_key_backup_mode(monkeypatch, sa):
         )
     )
     assert out["key_id"] == 3
-    assert updated == {"key_id": 3, "model": "gemini-3.6-flash"}
+    assert updated == {"key_id": 3, "model": "gemini-3.8-flash"}
     assert out["main_brain"] is None
     assert "Mode cadangan" in out["message"]
 

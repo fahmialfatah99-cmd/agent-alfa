@@ -21,6 +21,7 @@ from alfa.bot.config import (
     TOOL_FIRST_EXECUTION_BLOCK,
     UI_UX_PRO_MAX_BLOCK,
 )
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
 
 #: Error realistis untuk konteks memori/graph (SQLite + query).
 _CTX_DB_ERR = (sqlite3.Error, RuntimeError, ValueError, TypeError, KeyError)
@@ -45,7 +46,7 @@ _MATERIAL_RECALL_SQL = """
 _COMPACT_KEEP = 12
 _COMPACT_WINDOW = 40
 _COMPACT_MIN_NEW = 8
-_COMPACT_MODEL = "gemini-3.5-flash"
+_COMPACT_MODEL = DEFAULT_GEMINI_MODEL
 
 _TURN_EXEC_ERR: tuple[type[BaseException], ...] = (
     OSError,

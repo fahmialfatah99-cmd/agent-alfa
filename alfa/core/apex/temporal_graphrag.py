@@ -1,11 +1,11 @@
 """
-Episodic Temporal GraphRAG Second Brain for ALFA OS (Level 5+ General Frontier).
+Token-match temporal knowledge graph untuk ALFA OS.
 
-Upgrades standard flat vector memory into a Dynamic Temporal Knowledge Graph:
-1. Stores Entities (Nodes) with temporal tracking (`first_seen_at`, `last_seen_at`, `mention_count`).
-2. Stores Relations (Edges) with Hebbian associative weights (`weight`) and temporal validity.
-3. Performs Multi-Hop Subgraph Traversal (1-Hop direct + 2-Hop hidden bridge discovery)
-   to connect ideas, projects, people, documents, and code across time.
+Menyimpan entitas dan relasi di SQLite (dengan kolom waktu, mention_count, dan
+bobot asosiatif) lalu melakukan traversal BFS 1-hop/2-hop berdasarkan kecocokan
+token substring. Retrieval ini TIDAK memakai embedding, LLM, atau filter rentang
+waktu saat query; kolom temporal hanya metadata penyimpanan. Nama "GraphRAG"
+adalah nama fitur, bukan pipeline GraphRAG berbasis embedding/LLM.
 """
 
 from __future__ import annotations
@@ -164,8 +164,8 @@ _RELATION_PATTERNS: list[tuple[re.Pattern, str]] = [
 
 def ingest_text_to_temporal_graph(text: str, default_topic: str = "") -> dict[str, Any]:
     """
-    Automatically extract entities and semantic triples from natural text and weave them
-    into the Temporal Knowledge Graph.
+    Ekstrak entitas via heuristik regex dan relasi via pola kata kunci statis
+    (bukan ekstraksi semantik/LLM), lalu simpan ke knowledge graph.
     """
     init_graphrag_tables()
     if not text or len(text.strip()) < 5:
@@ -232,13 +232,21 @@ def ingest_text_to_temporal_graph(text: str, default_topic: str = "") -> dict[st
 
 def query_temporal_graphrag(query: str, max_hops: int = 2, limit: int = 10) -> dict[str, Any]:
     """
-    Perform a Multi-Hop Subgraph Traversal (1-Hop direct + 2-Hop hidden bridge connections)
-    across the Temporal Knowledge Graph.
+    Traversal graph 1-hop + 2-hop berbasis kecocokan token substring.
+    Tidak memakai embedding/LLM dan tidak memfilter berdasarkan rentang waktu;
+    ``retrieval_method`` dan ``temporal_filter_applied`` menegaskan batasan ini.
     """
     init_graphrag_tables()
     tokens = [w.upper() for w in re.findall(r"[a-zA-Z0-9_\-]{3,}", query)]
     if not tokens:
-        return {"status": "success", "matched_entities": [], "hop1_relations": [], "hop2_bridges": []}
+        return {
+            "status": "success",
+            "matched_entities": [],
+            "hop1_relations": [],
+            "hop2_bridges": [],
+            "retrieval_method": "token_match_bfs",
+            "temporal_filter_applied": False,
+        }
 
     matched_entities: list[dict[str, Any]] = []
     hop1_relations: list[dict[str, Any]] = []
@@ -331,13 +339,15 @@ def query_temporal_graphrag(query: str, max_hops: int = 2, limit: int = 10) -> d
         "matched_entities": matched_entities,
         "hop1_relations": hop1_relations,
         "hop2_bridges": hop2_bridges[:limit],
+        "retrieval_method": "token_match_bfs",
+        "temporal_filter_applied": False,
     }
 
 
 def format_temporal_graphrag_prompt(query: str, limit: int = 5) -> str:
     """
-    Format relevant 1-Hop and 2-Hop Temporal GraphRAG connections into a concise
-    system instruction block for automatic recall during LLM turns.
+    Format relasi 1-Hop/2-Hop hasil token-match BFS menjadi blok prompt recall
+    untuk LLM turn (tanpa embedding/filter waktu).
     """
     if not query or len(query.strip()) < 3:
         return ""

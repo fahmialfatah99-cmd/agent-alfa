@@ -6,6 +6,7 @@ from typing import Any
 
 from alfa.core import database
 from alfa.core.config import ensure_env_loaded
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL, resolve_live_model
 
 ensure_env_loaded()
 
@@ -15,9 +16,11 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-# gemini-3.5-flash sudah DEPRECATED (auto-route ke 3.6). Default memakai
-# gemini-3.8-flash = rilis stable terbaru (Sep 2026).
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+# Default memakai gemini-3.8-flash (live). Nilai env yang menunjuk model mati
+# disanitasi agar panggilan API tidak berakhir 404.
+GEMINI_MODEL = resolve_live_model(
+    os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+)
 
 OWNER_NAME = os.getenv("OWNER_NAME", "Pemilik").strip() or "Pemilik"
 
@@ -273,17 +276,17 @@ def _main_brain_gemini_model() -> str:
             )
             provider = ((main_key or {}).get("provider") or "").strip().lower()
             if provider == "gemini" and _looks_like_gemini_model(override):
-                return override.strip()
+                return resolve_live_model(override)
     except Exception as exc:
         logger.debug("Kegagalan tak terduga di _main_brain_gemini_model: %s", exc)
     try:
         active = database.get_active_api_key_sync("gemini")
         m = (active or {}).get("default_model")
         if m and _looks_like_gemini_model(str(m)):
-            return str(m).strip()
+            return resolve_live_model(str(m))
     except Exception as exc:
         logger.debug("Kegagalan tak terduga di _main_brain_gemini_model: %s", exc)
-    return GEMINI_MODEL
+    return resolve_live_model(GEMINI_MODEL)
 
 
 def resolve_main_gemini(key_id: int | None = None):

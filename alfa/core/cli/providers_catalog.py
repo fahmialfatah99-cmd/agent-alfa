@@ -8,6 +8,12 @@ from typing import Any
 
 import requests
 
+from alfa.core.model_defaults import (
+    DEFAULT_GEMINI_MODEL,
+    is_dead_model_or_variant,
+    resolve_live_model,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -36,14 +42,10 @@ PROVIDERS_CATALOG: dict[str, Any] = {
         "name": "9Router AI Gateway (Local)",
         "models": [
             "ag/gemini-3.8-flash",
-            "ag/gemini-3.7-flash",
-            "ag/gemini-3.6-flash",
             "ag/claude-sonnet-4-6",
             "ag/claude-opus-4-6-thinking",
             "ag/gpt-oss-120b-medium",
             "gemini/gemini-3.8-flash",
-            "gemini/gemini-3.7-flash",
-            "gemini/gemini-3.6-flash",
             "nvidia/deepseek-ai/deepseek-v4-pro",
             "nvidia/deepseek-ai/deepseek-v4-flash",
             "nvidia/moonshotai/kimi-k2.6",
@@ -62,8 +64,6 @@ PROVIDERS_CATALOG: dict[str, Any] = {
             "gemini-3.8-flash",
             "gemini-3.8-pro",
             "gemini-3.8-flash-lite",
-            "gemini-3.7-flash",
-            "gemini-3.6-flash",
             "gemini-3.1-pro-preview",
             "gemini-3.1-flash-lite",
             "gemini-omni-flash-preview",
@@ -71,7 +71,9 @@ PROVIDERS_CATALOG: dict[str, Any] = {
             "gemini-pro-latest",
         ],
         "env_keys": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
-        "default_model": os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+        "default_model": resolve_live_model(
+            os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+        ),
         "default_url": "https://generativelanguage.googleapis.com/v1beta",
     },
     "nvidia": {
@@ -163,7 +165,6 @@ PROVIDERS_CATALOG: dict[str, Any] = {
         "name": "Antigravity Proxy",
         "models": [
             "gemini-3.8-flash",
-            "gemini-3.6-flash",
             "claude-sonnet-4.6",
             "claude-opus-4.6",
             "gpt-oss-120b",
@@ -231,7 +232,11 @@ def sync_providers_catalog() -> dict[str, Any]:
             existing = set(PROVIDERS_CATALOG["9router"]["models"])
             for item in live_data:
                 mid = item.get("id")
-                if mid and mid not in existing:
+                if (
+                    mid
+                    and not is_dead_model_or_variant(mid)
+                    and mid not in existing
+                ):
                     PROVIDERS_CATALOG["9router"]["models"].append(mid)
                     existing.add(mid)
     except Exception as exc:
@@ -247,7 +252,11 @@ def sync_providers_catalog() -> dict[str, Any]:
                 existing_m = set(PROVIDERS_CATALOG[norm_p]["models"])
                 for item in model_list:
                     mid = item.get("id") if isinstance(item, dict) else str(item)
-                    if mid and mid not in existing_m:
+                    if (
+                        mid
+                        and not is_dead_model_or_variant(mid)
+                        and mid not in existing_m
+                    ):
                         PROVIDERS_CATALOG[norm_p]["models"].append(mid)
                         existing_m.add(mid)
     except Exception as exc:

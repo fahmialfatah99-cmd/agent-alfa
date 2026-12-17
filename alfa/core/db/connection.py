@@ -9,6 +9,8 @@ import sqlite3
 import threading
 from collections import deque
 
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
+
 logger = logging.getLogger("DB.Connection")
 
 #: Error realistis untuk operasi koneksi/SQLite & seed opsional.
@@ -218,7 +220,7 @@ def init_db_sync():
                 user_id INTEGER PRIMARY KEY,
                 voice_reply INTEGER DEFAULT 0,
                 system_prompt_override TEXT,
-                model_name TEXT DEFAULT 'gemini-3.5-flash'
+                model_name TEXT DEFAULT 'gemini-3.8-flash'
             );
             CREATE TABLE IF NOT EXISTS knowledge_graph (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -260,7 +262,7 @@ def init_db_sync():
                 persona TEXT NOT NULL,
                 system_instruction TEXT NOT NULL,
                 provider TEXT NOT NULL DEFAULT 'gemini',
-                model TEXT NOT NULL DEFAULT 'gemini-3.5-flash',
+                model TEXT NOT NULL DEFAULT 'gemini-3.8-flash',
                 api_key_id INTEGER,
                 avatar_emoji TEXT DEFAULT '🤖',
                 color_theme TEXT DEFAULT 'cyan',
@@ -372,9 +374,9 @@ def init_db_sync():
                     conn.execute(
                         """
                         INSERT INTO api_keys (name, provider, api_key, default_model, is_active)
-                        VALUES ('Default Gemini Key', 'gemini', ?, 'gemini-3.5-flash', 1)
+                        VALUES ('Default Gemini Key', 'gemini', ?, ?, 1)
                         """,
-                        (enc_env_key,),
+                        (enc_env_key, DEFAULT_GEMINI_MODEL),
                     )
 
         # Seed default autonomous workforce agents if empty
@@ -403,7 +405,7 @@ def init_db_sync():
                         1, "Kamu adalah Alpha Lead, koordinator tim ALFA."
                     ),
                     "gemini",
-                    "gemini-3-flash-preview",
+                    DEFAULT_GEMINI_MODEL,
                     "👑",
                     "cyan",
                 ),
@@ -415,7 +417,7 @@ def init_db_sync():
                         2, "Kamu adalah Code Crafter, engineer kode ALFA."
                     ),
                     "gemini",
-                    "gemini-3.5-flash",
+                    DEFAULT_GEMINI_MODEL,
                     "⚡",
                     "emerald",
                 ),
@@ -427,7 +429,7 @@ def init_db_sync():
                         3, "Kamu adalah System Auditor, penguji kritis ALFA."
                     ),
                     "gemini",
-                    "gemini-3.5-flash",
+                    DEFAULT_GEMINI_MODEL,
                     "🛡️",
                     "rose",
                 ),
@@ -439,7 +441,7 @@ def init_db_sync():
                         4, "Kamu adalah Researcher Prime, spesialis riset ALFA."
                     ),
                     "gemini",
-                    "gemini-3.5-flash",
+                    DEFAULT_GEMINI_MODEL,
                     "🌐",
                     "violet",
                 ),
@@ -451,7 +453,7 @@ def init_db_sync():
                         5, "Kamu adalah Strategic Planner, perancang strategi ALFA."
                     ),
                     "gemini",
-                    "gemini-3.5-flash",
+                    DEFAULT_GEMINI_MODEL,
                     "💡",
                     "amber",
                 ),
@@ -463,7 +465,7 @@ def init_db_sync():
                         6, "Kamu adalah Laguna Co-Pilot, triase cepat ALFA."
                     ),
                     "gemini",
-                    "gemini-3.5-flash",
+                    DEFAULT_GEMINI_MODEL,
                     "🚀",
                     "teal",
                 ),

@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from alfa.core import local_first
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
 from alfa.memory.graph_rag._db import normalize_entity_name
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,7 @@ def extract_triples_with_llm(
             f"Teks Dokumen:\n{text[:6000]}"
         )
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model=DEFAULT_GEMINI_MODEL,
             contents=prompt,
         )
         raw_text = (response.text or "").strip()

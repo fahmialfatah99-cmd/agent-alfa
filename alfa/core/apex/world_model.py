@@ -1,9 +1,9 @@
 """
-Level 5+ Predictive Operational World-Model for ALFA OS.
+Operational anomaly tracker heuristik untuk ALFA OS.
 
-Maintains a live causal representation of field operations (Telecom clusters,
-material dispatches, pole returns, and Master Ledger integrity) to pre-emptively
-flag anomalies and prepare actionable insights before the user even asks.
+Membaca state operasional lapangan (cluster telekom, dispatch material, retur
+tiang, integritas Master Ledger) dan menandai anomali berbasis aturan/ambang
+sederhana. Bukan model kausal/prediktif berbasis ML.
 """
 
 from __future__ import annotations

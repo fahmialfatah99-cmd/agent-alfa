@@ -23,6 +23,7 @@ from alfa.bot.config import (
 from alfa.bot.helpers import safe_send_message
 from alfa.bot.turn_executor import run_agent_turn
 from alfa.core import database, token_usage
+from alfa.core.model_defaults import is_dead_model
 from alfa.tools import SANDBOX_DIR
 
 logger = logging.getLogger("TelegramAIAgent")
@@ -740,9 +741,9 @@ async def proactive_ambient_agent_loop(application: Application):
                             m.strip()
                             for m in os.getenv(
                                 "GEMINI_FALLBACK_MODELS",
-                                "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3-flash-preview",
+                                "gemini-3.8-flash,gemini-3.8-flash-lite,gemini-flash-lite-latest,gemini-3.5-flash",
                             ).split(",")
-                            if m.strip()
+                            if m.strip() and not is_dead_model(m)
                         ]
                         candidates = [_main_brain_gemini_model()]
                         for fb in fallback_chain:

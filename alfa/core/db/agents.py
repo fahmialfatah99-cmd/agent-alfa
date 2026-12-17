@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from alfa.core.db.connection import get_sync_db
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
 
 logger = logging.getLogger("DB.Agents")
 
@@ -33,7 +34,7 @@ def add_custom_agent_sync(
     persona: str,
     system_instruction: str,
     provider: str = "gemini",
-    model: str = "gemini-3.5-flash",
+    model: str = DEFAULT_GEMINI_MODEL,
     api_key_id: int | None = None,
     avatar_emoji: str = "🤖",
     color_theme: str = "cyan",

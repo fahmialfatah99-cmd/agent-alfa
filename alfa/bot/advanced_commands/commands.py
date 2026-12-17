@@ -720,7 +720,7 @@ async def skills_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await safe_send_message(context, chat_id, "\n".join(card_lines))
 
 async def apex_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /apex and /level5 commands - display Level 5+ Sovereign Cognitive Apex status."""
+    """Handle /apex and /level5 commands - tampilkan status modul COGNITIVE APEX (label internal, rule-based)."""
     user = update.effective_user
     chat_id = update.effective_chat.id if update.effective_chat else 0
     user_id = user.id if user else 0
@@ -764,26 +764,26 @@ async def apex_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     lines = [
-        "🌌 *ALFA OS: LEVEL 5+ SOVEREIGN COGNITIVE APEX*",
-        f"• Status Otonomi: `{st.get('autonomy_level', 'Level 5+ Apex')}`\n",
-        "1️⃣ *Neuro-Symbolic AST Prover & Ledger Auditor*",
+        "🌌 *ALFA OS: COGNITIVE APEX (SCOPE TERBATAS / RULE-BASED)*",
+        f"• Label Internal: `{st.get('autonomy_level', 'Level 5+ Apex')}`\n",
+        "1️⃣ *Verifier Aritmatika AST & Auditor Formula Excel*",
         "   • Cakupan: `AST aritmatika + audit formula Excel` (bukan jaminan 0% halusinasi umum)",
         f"   • Aturan Terkunci: *{learn.get('total_active_skills', 0)} rules* _(Conf: {int(learn.get('avg_confidence', 1.0)*100)}%)_",
         f"   • Master Ledger Diaudit: *{ledgers.get('audited_ledgers_count', 0)} berkas* "
-        f"_(circular refs: {circular_count})_\n",
-        "2️⃣ *Offline Dreaming & Fast-Path Compiler*",
+        f"_(circular refs: {circular_count}; audit-only)_\n",
+        "2️⃣ *Fast-Path Regex Compiler (bukan Neural ML)*",
         f"   • Compiled Fast-Paths: *{dream.get('total_compiled_fastpaths', 0)} jalur aktif*",
-        f"   • Eksekusi Instan (0 Token): *{dream.get('total_fastpath_hits', 0)} hits*",
-        f"   • Estimasi Penghematan: *~{dream.get('estimated_tokens_saved', 0)} token*\n",
-        "3️⃣ *Temporal GraphRAG Second Brain (Multi-Hop)*",
+        f"   • Eksekusi Tanpa LLM: *{dream.get('total_fastpath_hits', 0)} hits*",
+        f"   • Estimasi Penghematan: *~{dream.get('estimated_tokens_saved', 0)} token (estimasi)*\n",
+        "3️⃣ *Temporal GraphRAG (Token-Match BFS, tanpa Embedding)*",
         f"   • Simpul Pengetahuan (Nodes): *{graphrag.get('total_entities', 0)} entitas*",
-        f"   • Jaringan Asosiasi (Edges): *{graphrag.get('total_relations', 0)} relasi lintas waktu*\n",
-        "4️⃣ *Autonomous Software Factory & Vision Computer-Use*",
+        f"   • Jaringan Asosiasi (Edges): *{graphrag.get('total_relations', 0)} relasi*\n",
+        "4️⃣ *Software Factory (Static Verifier) & Vision Computer-Use*",
         f"   • Aplikasi Terbangun: *{factory.get('total_builds', 0)} builds* "
         f"_(Static gate score: {factory_score_label}; bukan runtime E2E)_",
         f"   • Vision GUI Display: `{comp_use.get('display') or 'N/A'} ({comp_use.get('resolution') or 'N/A'})`",
         f"   • Dynamic Canary Tools: *{canary.get('active_synthesized_tools', 0)} tools*\n",
-        "5️⃣ *World-Model, Cloud Vault & Thermal Governor*",
+        "5️⃣ *World-Model Heuristik, Cloud Vault & Thermal Governor*",
         f"   • Mode Governor: `{gov_mode}` (`{gov_temp_label}` | RAM: `{gov_ram_label}`)",
         f"   • Brankas Lokal/Cloud: *{vault.get('total_vaulted_files', 0)} berkas* | Alert: *{world.get('unresolved_anomalies_count', 0)}*",
         "   • Proteksi Mutlak: `wa-sheets-bot.service (Quarantined Safe)`",

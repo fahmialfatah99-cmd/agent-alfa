@@ -9,6 +9,7 @@ import subprocess
 from typing import Any
 
 from alfa.core import database
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
 from alfa.core.runtime_ctx import get_current_chat_id, get_current_user_id
 from alfa.tools.registry import register_tool
 
@@ -225,7 +226,7 @@ def manage_api_keys(
     name: str = "",
     provider: str = "gemini",
     api_key: str = "",
-    default_model: str = "gemini-3.5-flash",
+    default_model: str = DEFAULT_GEMINI_MODEL,
     base_url: str = "",
     key_id: int | None = None,
 ) -> dict[str, Any]:
@@ -278,7 +279,7 @@ def manage_custom_agents(
     persona: str = "",
     system_instruction: str = "",
     provider: str = "gemini",
-    model: str = "gemini-3.5-flash",
+    model: str = DEFAULT_GEMINI_MODEL,
     avatar_emoji: str = "🤖",
     color_theme: str = "cyan",
     agent_id: int | None = None,

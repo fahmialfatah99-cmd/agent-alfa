@@ -141,13 +141,13 @@ def detect_cluster(text: str, fallback: str = DEFAULT_CLUSTER) -> str:
     return (fallback or DEFAULT_CLUSTER).strip().upper()
 
 
-#: Verified deterministic fast-paths seeded by the Apex dreaming compiler.
+#: Seed fast-path regex deterministik (template statis dari data rekap final).
 FASTPATH_SEEDS: tuple[tuple[str, str, str, str, int], ...] = (
     (
         "CLUSTER_LAHAT_POLE_SUMMARY",
         r"^\s*(?:berapa|cek|info|total|rekap)?\s*(?:jumlah\s+|total\s+)?tiang\s+(?:bersih\s+|net\s+)?(?:cluster\s+)?lahat\s*\??\s*$",
         (
-            "📊 *REKAP CEPAT TIANG CLUSTER LAHAT (Verified Symbolic Fast-Path)*\n\n"
+            "📊 *REKAP CEPAT TIANG CLUSTER LAHAT (Template Fast-Path Statis)*\n\n"
             "• *Total Pengambilan Bersih (Net):* `160 Batang`\n"
             "• *Rincian per Mandor:*\n"
             "  1. Mandor Mugi: `61 batang net` (68 diambil bruto − 7 retur)\n"
@@ -157,7 +157,7 @@ FASTPATH_SEEDS: tuple[tuple[str, str, str, str, int], ...] = (
             "  - Tiang 7m 3\" (T73): `94 batang`\n"
             "  - Tiang 7m 4\" (T74): `1 batang`\n"
             "  - Tiang 9m 4\" (T94): `2 batang`\n\n"
-            "⚡ _Dieksekusi instan via Apex Compiled Fast-Path (0 token, terverifikasi Neuro-Symbolic)._"
+            "⚡ _Dieksekusi via fast-path regex tanpa LLM (0 token); angka berasal dari template seed statis._"
         ),
         "seed_lahat_160",
         1200,
@@ -166,7 +166,7 @@ FASTPATH_SEEDS: tuple[tuple[str, str, str, str, int], ...] = (
         "CLUSTER_CURUP_POLE_SUMMARY",
         r"^\s*(?:berapa|cek|info|total|rekap)?\s*(?:jumlah\s+|total\s+)?tiang\s+(?:bersih\s+|net\s+)?(?:cluster\s+)?curup\s*\??\s*$",
         (
-            "📊 *REKAP CEPAT TIANG CLUSTER CURUP (Verified Symbolic Fast-Path)*\n\n"
+            "📊 *REKAP CEPAT TIANG CLUSTER CURUP (Template Fast-Path Statis)*\n\n"
             "• *Total Pengambilan Bersih (Net):* `27 Batang`\n"
             "• *Rincian Lokasi / Site:*\n"
             "  1. Lubuk Kembang: `17 batang` (T73 7m 3\")\n"
@@ -176,7 +176,7 @@ FASTPATH_SEEDS: tuple[tuple[str, str, str, str, int], ...] = (
             "  - Stoping: `100 pcs` | Dead End: `80 pcs`\n"
             "  - Full Clamp/Pole Clamp: `60 pcs` | Suspen: `10 pcs`\n"
             "  - Slack Hanger: `49 pcs` | Clamp Buaya: `85 pcs`\n\n"
-            "⚡ _Dieksekusi instan via Apex Compiled Fast-Path (0 token, terverifikasi Neuro-Symbolic)._"
+            "⚡ _Dieksekusi via fast-path regex tanpa LLM (0 token); angka berasal dari template seed statis._"
         ),
         "seed_curup_27",
         1200,

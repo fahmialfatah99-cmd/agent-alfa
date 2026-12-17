@@ -8,16 +8,13 @@ from typing import Any
 
 from alfa.core.db.connection import get_sync_db
 from alfa.core.db.crypto import decrypt_key, encrypt_key, mask_key
+from alfa.core.model_defaults import (
+    DEAD_MODELS,  # noqa: F401 — re-export kompatibilitas
+    DEFAULT_GEMINI_MODEL,
+    is_dead_model,
+)
 
 logger = logging.getLogger("DB.Keys")
-
-# Model yang terbukti mati (404/503) di API — dilarang masuk vault/agen.
-DEAD_MODELS = frozenset({"m1", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-2.5-flash"})
-
-
-def is_dead_model(model: str | None) -> bool:
-    """True bila model ada di daftar mati (perbandingan eksak, case-sensitive API)."""
-    return (model or "").strip() in DEAD_MODELS
 
 
 def sync_external_api_keys_sync() -> list[dict[str, Any]]:
@@ -275,6 +272,13 @@ def activate_api_key_sync(
         target_model = (custom_model or "").strip() or (
             row["default_model"] or ""
         ).strip()
+        if is_dead_model(target_model):
+            logger.warning(
+                "activate_api_key_sync: model mati '%s' diganti default live '%s'",
+                target_model,
+                DEFAULT_GEMINI_MODEL,
+            )
+            target_model = DEFAULT_GEMINI_MODEL
         conn.execute(
             "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('main_brain_model', ?)",
             (target_model,),
@@ -288,10 +292,18 @@ def activate_api_key_sync(
 
 def set_main_brain_model(model: str) -> None:
     """Simpan pilihan model eksplisit utk otak utama ('' = ikuti default kunci)."""
+    clean = (model or "").strip()
+    if is_dead_model(clean):
+        logger.warning(
+            "set_main_brain_model: model mati '%s' diganti default live '%s'",
+            clean,
+            DEFAULT_GEMINI_MODEL,
+        )
+        clean = DEFAULT_GEMINI_MODEL
     with get_sync_db() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('main_brain_model', ?)",
-            ((model or "").strip(),),
+            (clean,),
         )
         conn.commit()
 

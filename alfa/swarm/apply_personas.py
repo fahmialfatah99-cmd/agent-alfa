@@ -5,6 +5,7 @@ import logging
 import os
 import sqlite3
 
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
 from alfa.swarm.personas import AGENTS, build_prompts
 
 logger = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ def apply_db(db_path: str | None = None) -> int:
             kid = active_key["id"]
             prov = active_key["provider"]
             mod = active_key["default_model"] or (
-                "antigravity" if prov == "9router" else "gemini-3.5-flash"
+                "antigravity" if prov == "9router" else DEFAULT_GEMINI_MODEL
             )
             conn.execute(
                 "UPDATE custom_agents SET provider = ?, model = ?, api_key_id = ? WHERE api_key_id IS NULL",

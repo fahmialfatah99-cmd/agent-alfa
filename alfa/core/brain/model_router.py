@@ -11,6 +11,12 @@ from __future__ import annotations
 import logging
 
 from alfa.core.brain.circuit_breaker import get_available_models
+from alfa.core.model_defaults import (
+    DEFAULT_GEMINI_MODEL,
+    DEFAULT_HEAVY_MODELS,
+    DEFAULT_LIGHT_MODELS,
+    is_dead_model,
+)
 
 logger = logging.getLogger("ModelRouter")
 
@@ -61,25 +67,7 @@ HEAVY_INTENT_MARKERS = (
     "swarm",
 )
 
-# Priority model lists
-DEFAULT_LIGHT_MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-3.6-flash",
-    "gemini-3.7-flash",
-    "gemini-3.8-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
-]
-
-DEFAULT_HEAVY_MODELS = [
-    "gemini-3.8-flash",
-    "gemini-3.7-flash",
-    "gemini-3.6-flash",
-    "gemini-3.5-flash",
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-]
+# Priority model lists (lihat alfa.core.model_defaults untuk sumber tunggal).
 
 #: Kapabilitas per prefix model. Urutan penting: prefix paling spesifik dulu.
 #: Unknown sengaja optimistis pada ``tools``/``streaming`` tetapi TIDAK pada
@@ -198,52 +186,76 @@ def route_candidate_models(
     requirements (tools/vision/streaming), and circuit breaker status.
     ``required_capabilities=None`` preserves the legacy ordering exactly.
     """
+    live_fallback = [
+        m.strip()
+        for m in (fallback_chain or [])
+        if (m or "").strip() and not is_dead_model(m)
+    ]
+    live_light = [m for m in DEFAULT_LIGHT_MODELS if not is_dead_model(m)]
+    live_heavy = [m for m in DEFAULT_HEAVY_MODELS if not is_dead_model(m)]
+
     if override_model:
-        candidates = [override_model] + [m for m in fallback_chain if m != override_model]
-        deduped = list(dict.fromkeys(candidates))
-        return get_available_models(
-            order_models_by_capability(deduped, required_capabilities)
+        override_clean = (override_model or "").strip()
+        override_live = (
+            [override_clean]
+            if override_clean and not is_dead_model(override_clean)
+            else []
         )
+        candidates = override_live + [
+            m for m in live_fallback if m != override_clean
+        ]
+        deduped = list(dict.fromkeys(candidates))
+        deduped = [m for m in deduped if not is_dead_model(m)]
+        if not deduped:
+            deduped = [DEFAULT_GEMINI_MODEL]
+        if required_capabilities:
+            deduped = order_models_by_capability(deduped, required_capabilities)
+        return get_available_models(deduped)
 
     intent = classify_prompt_intent(user_prompt)
     logger.debug(f"[ModelRouter] Prompt intent classified as: {intent}")
 
+    base_clean = (base_model or "").strip()
+    live_base = base_clean if base_clean and not is_dead_model(base_clean) else ""
     ordered: list[str] = []
 
     if intent == "LIGHT":
         # Prioritize fast, cost-effective light models
-        for lm in DEFAULT_LIGHT_MODELS:
+        for lm in live_light:
             ordered.append(lm)
-        if base_model and base_model not in ordered:
-            ordered.append(base_model)
-        for fb in fallback_chain:
+        if live_base and live_base not in ordered:
+            ordered.append(live_base)
+        for fb in live_fallback:
             if fb not in ordered:
                 ordered.append(fb)
 
     elif intent == "HEAVY":
         # Prioritize reasoning / tool-heavy models
-        if base_model:
-            ordered.append(base_model)
-        for fb in fallback_chain:
+        if live_base:
+            ordered.append(live_base)
+        for fb in live_fallback:
             if fb not in ordered:
                 ordered.append(fb)
-        for hm in DEFAULT_HEAVY_MODELS:
+        for hm in live_heavy:
             if hm not in ordered:
                 ordered.append(hm)
 
     else:  # BALANCED
-        if base_model:
-            ordered.append(base_model)
-        for fb in fallback_chain:
+        if live_base:
+            ordered.append(live_base)
+        for fb in live_fallback:
             if fb not in ordered:
                 ordered.append(fb)
-        for lm in DEFAULT_LIGHT_MODELS:
+        for lm in live_light:
             if lm not in ordered:
                 ordered.append(lm)
 
-    deduped = list(dict.fromkeys(ordered))
+    deduped = [m for m in dict.fromkeys(ordered) if not is_dead_model(m)]
+    if not deduped:
+        deduped = [DEFAULT_GEMINI_MODEL]
     if required_capabilities:
         deduped = order_models_by_capability(deduped, required_capabilities)
+    deduped = [m for m in deduped if not is_dead_model(m)]
     # Filter through Circuit Breaker to avoid dead/exhausted endpoints
     available = get_available_models(deduped)
     logger.info(f"[ModelRouter] Routed models for ({intent}): {available}")

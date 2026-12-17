@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from typing import Any
 
+from alfa.core.model_defaults import resolve_live_model
 from alfa.tools.desktop.capture import capture_desktop_screenshot
 from alfa.tools.registry import register_tool
 from alfa.tools.system_tools import SANDBOX_DIR
@@ -445,7 +446,7 @@ def vision_click_target(
 
             contents_list: Any = [image_part, vision_prompt]
             response = client.models.generate_content(
-                model=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"),
+                model=resolve_live_model(os.environ.get("GEMINI_MODEL")),
                 contents=contents_list,
             )
 

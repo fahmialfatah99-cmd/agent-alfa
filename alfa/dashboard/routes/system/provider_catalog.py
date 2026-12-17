@@ -3,15 +3,15 @@
 PROVIDER_MODELS = {
     "antigravity": [
         {
-            "id": "gemini-3.6-flash",
-            "name": "Gemini 3.6 Flash (Terbaru - Medium Thinking)",
+            "id": "gemini-3.8-flash",
+            "name": "Gemini 3.8 Flash (Terbaru - Default Antigravity)",
             "category": "Antigravity OAuth",
             "pricing": "free_oauth",
             "pricing_label": "🟢 GRATIS (Kuota Antigravity)",
         },
         {
             "id": "gemini-3.5-flash",
-            "name": "Gemini 3.5 Flash (Cepat - Default Antigravity)",
+            "name": "Gemini 3.5 Flash (Legacy/Deprecated)",
             "category": "Antigravity OAuth",
             "pricing": "free_oauth",
             "pricing_label": "🟢 GRATIS (Kuota Antigravity)",
@@ -34,13 +34,6 @@ PROVIDER_MODELS = {
             "id": "gemini-2.5-pro",
             "name": "Gemini 2.5 Pro",
             "category": "Antigravity Pro Models",
-            "pricing": "free_oauth",
-            "pricing_label": "🟢 GRATIS",
-        },
-        {
-            "id": "gemini-2.5-flash",
-            "name": "Gemini 2.5 Flash",
-            "category": "Antigravity OAuth",
             "pricing": "free_oauth",
             "pricing_label": "🟢 GRATIS",
         },
@@ -442,20 +435,6 @@ PROVIDER_MODELS = {
             "pricing_label": "🟢 Aktif",
         },
         {
-            "id": "gemini-3.7-flash",
-            "name": "Gemini 3.7 Flash",
-            "category": "Gemini Terbaru",
-            "pricing": "free_tier",
-            "pricing_label": "🟢 Aktif",
-        },
-        {
-            "id": "gemini-3.6-flash",
-            "name": "Gemini 3.6 Flash",
-            "category": "Gemini Terbaru",
-            "pricing": "free_tier",
-            "pricing_label": "🟢 Aktif",
-        },
-        {
             "id": "gemini-3.5-flash",
             "name": "Gemini 3.5 Flash [DEPRECATED]",
             "category": "Legacy (Jangan Pakai)",
@@ -530,20 +509,6 @@ PROVIDER_MODELS = {
         {
             "id": "ag/gemini-3.8-flash",
             "name": "ag/gemini-3.8-flash (via 9Router Gateway)",
-            "category": "9Router Live",
-            "pricing": "free_tier",
-            "pricing_label": "🟢 9ROUTER",
-        },
-        {
-            "id": "ag/gemini-3.7-flash",
-            "name": "ag/gemini-3.7-flash (via 9Router Gateway)",
-            "category": "9Router Live",
-            "pricing": "free_tier",
-            "pricing_label": "🟢 9ROUTER",
-        },
-        {
-            "id": "ag/gemini-3.6-flash",
-            "name": "ag/gemini-3.6-flash (via 9Router Gateway)",
             "category": "9Router Live",
             "pricing": "free_tier",
             "pricing_label": "🟢 9ROUTER",

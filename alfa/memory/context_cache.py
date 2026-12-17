@@ -14,6 +14,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL, resolve_live_model
 from alfa.memory.doc_parser import extract_document_content
 
 logger = logging.getLogger("ContextCache")
@@ -89,7 +90,7 @@ def _get_gemini_client(api_key: str | None = None):
 def create_or_get_document_cache(
     file_path_or_text: str,
     doc_title: str = "Dokumen",
-    model: str = "gemini-2.5-flash",
+    model: str = DEFAULT_GEMINI_MODEL,
     ttl_minutes: int = 60,
     db_path: str | None = None,
 ) -> dict[str, Any]:
@@ -99,10 +100,11 @@ def create_or_get_document_cache(
     Args:
         file_path_or_text: Path to document file (PDF, docx, txt, etc.) or raw text.
         doc_title: Human-readable label for document.
-        model: Gemini model identifier supporting caching (e.g. 'gemini-2.5-flash').
+        model: Gemini model identifier supporting caching (default live: 'gemini-3.8-flash').
         ttl_minutes: Time-to-live in minutes (default: 60 minutes).
         db_path: Custom database path for testing.
     """
+    model = resolve_live_model(model)
     target_db = _resolve_db_path(db_path)
     init_context_cache_db(target_db)
 
@@ -232,12 +234,13 @@ def create_or_get_document_cache(
 def query_cached_document(
     cache_name: str,
     prompt: str,
-    model: str = "gemini-2.5-flash",
+    model: str = DEFAULT_GEMINI_MODEL,
     system_instruction: str = "Jawab berdasarkan dokumen yang ada di cache secara akurat.",
 ) -> dict[str, Any]:
     """
     Executes a query against a server-side cached document.
     """
+    model = resolve_live_model(model)
     client = _get_gemini_client()
     if client is not None and not cache_name.startswith("local-cache-"):
         try:

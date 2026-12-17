@@ -252,10 +252,10 @@ def build_and_verify_multifile_repo(
     sites_root: str | None = None,
 ) -> dict[str, Any]:
     """
-    DEVIN-CLASS MULTI-FILE REPOSITORY ARCHITECT & ATOMIC TRANSACTION ENGINE:
+    MULTI-FILE REPOSITORY BUILDER (best-effort atomic rollback):
     1. Scaffolds or patches multi-folder repositories (`src/`, `tests/`, `frontend/`, etc.) from `files_manifest`.
-    2. Snapshots existing files before writing so any broken build or failed test triggers an instant
-       Atomic Rollback (guaranteed zero broken state — including timeouts and unexpected exceptions).
+    2. Snapshots existing files before writing and attempts rollback when validation or tests fail;
+       rollback bersifat best-effort dan tidak menjamin nol kerusakan (mis. proses mati mendadak).
     3. Recursively validates all Python ASTs, JSON configs, and HTML templates across all subdirectories.
     4. Runs optional `test_command` (e.g., pytest / unittest) and parses stack traces into structured file:line diagnostics.
     """

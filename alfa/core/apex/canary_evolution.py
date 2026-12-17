@@ -1,10 +1,10 @@
 """
-Level 5+ Shadow-Git Canary Evolution & Dynamic Tool Synthesis Engine for ALFA OS.
+Canary tool synthesis untuk ALFA OS (AST check + smoke test out-of-process).
 
-Enables ALFA OS to autonomously write and verify Python tools (AST security check +
-out-of-process smoke test). Hot-loading into the main process is opt-in via
-``ALFA_ALLOW_DYNAMIC_TOOLS=true``; when enabled, the Canary Guard automatically rolls
-back a tool after any runtime fault.
+Menulis dan memverifikasi tool Python sebelum hot-load. Hot-loading ke proses
+utama opt-in via ``ALFA_ALLOW_DYNAMIC_TOOLS=true``; saat aktif, Canary Guard
+menandai tool nonaktif di DB setelah fault runtime (rollback best-effort, bukan
+jaminan pemulihan penuh).
 """
 
 from __future__ import annotations

@@ -1,11 +1,11 @@
 """
-Universal Vision GUI & Computer-Use Engine for ALFA OS (Level 5+ General Frontier).
+GUI automation helper untuk ALFA OS (capture + aksi via backend yang tersedia).
 
-Enables ALFA OS to perceive and operate the Linux Desktop & Web GUI like a human:
-1. Captures screenshots with optional normalized (x, y) coordinate grids for Vision LLM grounding.
-2. Executes mouse clicks, drags, keyboard typing, and window management via xdotool/sistema.
-3. Inspects interactive DOM elements on web pages for autonomous form-filling & navigation.
-4. Enforces strict quarantine so headless WhatsApp Chromium windows are never disturbed.
+Menyediakan:
+1. Screenshot desktop dengan opsi grid koordinat (x, y) untuk grounding Vision LLM.
+2. Klik mouse, drag, ketik keyboard, dan window management via xdotool/backend sistem.
+3. Inspeksi elemen DOM interaktif untuk bantu form-filling/navigasi.
+4. Quarantine untuk menghindari mengganggu jendela Chromium WhatsApp headless.
 """
 
 from __future__ import annotations

@@ -17,6 +17,11 @@ from fastapi.responses import StreamingResponse
 from alfa import tools
 from alfa.core import database
 from alfa.core.db import conversations as conv_db
+from alfa.core.model_defaults import (
+    DEFAULT_GEMINI_MODEL,
+    is_dead_model_or_variant,
+    resolve_live_model,
+)
 from alfa.core.perm import make_headless_gate
 from alfa.core.runtime_ctx import (
     current_conversation_id_var,
@@ -702,18 +707,23 @@ async def get_chat_available_models():
 
     gemini_models = [
         {
-            "id": "gemini-3.6-flash",
-            "name": "Gemini 3.6 Flash (Default Agentic)",
+            "id": DEFAULT_GEMINI_MODEL,
+            "name": "Gemini 3.8 Flash (Default Stabil)",
             "provider": "gemini",
         },
         {
-            "id": "gemini-3.7-flash",
-            "name": "Gemini 3.7 Flash Thinking (Deep Logic)",
+            "id": "gemini-3.8-flash-lite",
+            "name": "Gemini 3.8 Flash Lite (Cepat & Efisien)",
+            "provider": "gemini",
+        },
+        {
+            "id": "gemini-3.8-pro",
+            "name": "Gemini 3.8 Pro (Penalaran Kompleks)",
             "provider": "gemini",
         },
         {
             "id": "gemini-3.5-flash",
-            "name": "Gemini 3.5 Flash (Stabil & Cepat)",
+            "name": "Gemini 3.5 Flash (Legacy/Deprecated)",
             "provider": "gemini",
         },
         {
@@ -723,7 +733,7 @@ async def get_chat_available_models():
         },
         {
             "id": "gemini-3.5-flash-lite",
-            "name": "Gemini 3.5 Flash Lite",
+            "name": "Gemini 3.5 Flash Lite (Legacy/Deprecated)",
             "provider": "gemini",
         },
     ]
@@ -750,6 +760,11 @@ async def get_chat_available_models():
                     }
                 )
         elif prov == "openrouter":
+            openrouter_default = (
+                def_m
+                if def_m and not is_dead_model_or_variant(def_m)
+                else "google/gemini-3.8-flash"
+            )
             or_models = [
                 {
                     "id": "nvidia/nemotron-3-super-120b-a12b:free",
@@ -762,8 +777,8 @@ async def get_chat_available_models():
                 {"id": "deepseek/deepseek-r1", "name": "DeepSeek R1 Reasoning (Paid)"},
                 {"id": "deepseek/deepseek-chat", "name": "DeepSeek V3 (Paid)"},
                 {
-                    "id": def_m if def_m else "google/gemini-2.5-flash",
-                    "name": f"Kunci Default ({def_m or 'gemini-2.5-flash'})",
+                    "id": openrouter_default,
+                    "name": f"Kunci Default ({openrouter_default})",
                 },
             ]
             seen_ids = set()
@@ -825,7 +840,7 @@ async def get_chat_available_models():
 
     return {
         "status": "success",
-        "active_model": active_brain_model or "gemini-3.6-flash",
+        "active_model": resolve_live_model(active_brain_model),
         "active_key_id": active_key_id,
         "models": model_list,
     }
@@ -836,6 +851,8 @@ async def set_chat_active_model(request: Request, payload: dict[str, Any]):
     """Set and persist default active model (hanya admin)."""
     require_admin(request)
     model = (payload.get("model") or "").strip()
+    if model:
+        model = resolve_live_model(model)
     key_id = payload.get("key_id")
     if key_id == "ollama":
         os.environ["ALFA_OFFLINE_MODE"] = "true"

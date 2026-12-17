@@ -1,12 +1,13 @@
 """
-Phase 4 Perfection: Autonomous Maintenance, Dreaming Consolidation & Ledger Audit Daemon.
+Maintenance daemon berkala: konsolidasi fast-path, audit formula ledger, dan vault lokal.
 
-Orchestrates periodic self-maintenance across ALFA OS Level 5+ without interrupting
-active chats or quarantined services (`wa-sheets-bot.service`):
-1. Runs Offline Dreaming Fast-Path Compilation.
-2. Audits all Master Excel Ledgers for 100% dynamic formula integrity (0 circular refs).
-3. Sweeps and secures field artifacts into the Resilient Cloud-Local Vault.
-4. Executes a non-blocking SQLite WAL passive checkpoint.
+Menjalankan pemeliharaan periodik tanpa mengganggu chat aktif atau service
+terkarantina (`wa-sheets-bot.service`):
+1. Kompilasi fast-path regex offline (bukan neural ML).
+2. Audit statis Master Excel Ledgers untuk mendeteksi referensi sirkular
+   (bukan jaminan 100% bebas error formula).
+3. Menyalin artefak lapangan ke vault lokal (cloud hanya bila diaktifkan eksplisit).
+4. Checkpoint SQLite WAL passive non-blocking + snapshot DB terverifikasi best-effort.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ logger = logging.getLogger("ApexMaintenance")
 
 def run_autonomous_apex_maintenance(force: bool = False) -> dict[str, Any]:
     """
-    Execute the complete 4-Stage Level 5+ Perfection Maintenance Cycle.
+    Jalankan siklus pemeliharaan berkala (fast-path, audit ledger, vault, WAL checkpoint).
     """
     t0 = time.perf_counter()
     gov = get_hardware_governor_state()
@@ -35,7 +36,7 @@ def run_autonomous_apex_maintenance(force: bool = False) -> dict[str, Any]:
     # 1. Dreaming Fast-Path Consolidation
     dream_res = run_idle_dreaming_cycle(force=force)
 
-    # 2. Symbolic Master Ledger Formula Integrity Audit & Sync
+    # 2. Audit formula Master Ledger (audit-only, tidak mengubah constraint)
     ledger_res = sync_symbolic_constraints_from_master_ledgers()
 
     # 3. Resilient Cloud-Local Vault Sweep

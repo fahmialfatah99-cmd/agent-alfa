@@ -41,6 +41,7 @@ from alfa.bot.handlers.common import (
 from alfa.bot.handlers.forwards import _execute_forward_batch, get_forward_info
 from alfa.bot.helpers import should_reply_with_text_instead_of_voice
 from alfa.core import database
+from alfa.core.model_defaults import is_dead_model
 from alfa.media import tts_engine
 
 #: Error realistis untuk menyimpan riwayat chat.
@@ -697,12 +698,12 @@ async def handle_voice_message(update: Update, context: ContextTypes.DEFAULT_TYP
                 _main_brain_gemini_model(),
                 GEMINI_MODEL,
                 "gemini-3.8-flash",
-                "gemini-3.6-flash",
+                "gemini-3.8-flash-lite",
                 "gemini-flash-lite-latest",
                 "gemini-3-flash-preview",
             ):
                 name = (candidate or "").strip()
-                if name and name not in transcribe_models:
+                if name and not is_dead_model(name) and name not in transcribe_models:
                     transcribe_models.append(name)
             transcribe_prompt = types.Part.from_text(
                 text="Transkripsikan isi rekaman suara ini secara akurat ke dalam teks. Kembalikan HANYA teks transkripsinya tanpa kata pengantar."

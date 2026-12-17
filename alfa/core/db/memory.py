@@ -12,6 +12,7 @@ import aiosqlite
 
 from alfa.core.db.connection import _get_db_path, get_sync_db
 from alfa.core.db.conversations import derive_title, ensure_chat_schema_sync
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
 from alfa.core.runtime_ctx import get_current_conversation_id
 
 logger = logging.getLogger("DB.Memory")
@@ -369,7 +370,7 @@ async def get_user_settings(user_id: int) -> dict[str, Any]:
             return {
                 "voice_reply": 0,
                 "system_prompt_override": None,
-                "model_name": "gemini-3.5-flash",
+                "model_name": DEFAULT_GEMINI_MODEL,
             }
 
 

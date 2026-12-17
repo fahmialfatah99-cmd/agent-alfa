@@ -1,9 +1,12 @@
 """
-Level 5+ Offline 'Dreaming Mode' & Deterministic Fast-Path Compiler for ALFA OS.
+Offline fast-path regex compiler untuk ALFA OS.
 
-Inspired by DeepMind Dreamer / MuZero replay consolidation:
-During idle CPU cycles, analyzes high-confidence learned skills and recurring trajectories,
-compiling them into sub-millisecond deterministic Fast-Paths (0 LLM tokens, ~0.001s latency).
+Modul ini BUKAN implementasi DeepMind Dreamer/MuZero dan tidak menjalankan
+pembelajaran neural. Saat idle, ia membaca skill terpelajar berconfidence tinggi,
+mengubah pola pemicunya menjadi regex deterministik, dan menyimpannya sebagai
+fast-path di SQLite. Eksekusi fast-path menghindari panggilan LLM (0 token),
+tetapi latensi aktual bergantung pada I/O SQLite; "sub-millisecond" hanyalah
+target, bukan jaminan.
 """
 
 from __future__ import annotations
@@ -117,7 +120,7 @@ def compile_fastpath(
 
 
 def seed_compiled_fastpaths() -> int:
-    """Seed core verified deterministic fast-paths for instant sub-millisecond answers."""
+    """Seed fast-path regex deterministik dari data seed terverifikasi."""
     init_dreaming_tables()
     seeds = list(FASTPATH_SEEDS)
     count = 0
@@ -133,10 +136,10 @@ def seed_compiled_fastpaths() -> int:
 
 def run_idle_dreaming_cycle(force: bool = False) -> dict[str, Any]:
     """
-    Execute an offline 'Dreaming' consolidation cycle:
-    1. Checks Hardware Governor thermal/load state.
-    2. Consolidates high-confidence learned skills into deterministic fast-paths.
-    3. Computes token savings and latency reduction metrics.
+    Jalankan siklus konsolidasi offline (berbasis regex, bukan ML):
+    1. Cek state Hardware Governor (thermal/load).
+    2. Kompilasi skill berconfidence tinggi menjadi fast-path regex deterministik.
+    3. Hitung estimasi penghematan token dan durasi aktual siklus.
     """
     t0 = time.perf_counter()
     gov = get_hardware_governor_state()
@@ -196,6 +199,9 @@ def run_idle_dreaming_cycle(force: bool = False) -> dict[str, Any]:
         "seeded_fastpaths": seeded_fp,
         "consolidated_skills": consolidated_count,
         "duration_ms": elapsed_ms,
+        "compiler_method": "regex_fastpath",
+        "is_neural_ml": False,
+        "tokens_saved_are_estimate": True,
     }
 
 
@@ -256,6 +262,7 @@ def try_execute_compiled_fastpath(user_prompt: str) -> dict[str, Any] | None:
                         "response": matched_row["response_template"],
                         "saved_tokens": matched_row["saved_tokens_est"],
                         "hit_count": new_hit_count,
+                        "method": "regex_fastpath",
                     }
             return None
         except (RuntimeError, TypeError, ValueError, AttributeError) as e:
@@ -286,6 +293,7 @@ def try_execute_compiled_fastpath(user_prompt: str) -> dict[str, Any] | None:
                         "response": row["response_template"],
                         "saved_tokens": row["saved_tokens_est"],
                         "hit_count": (row["hit_count"] or 0) + 1,
+                        "method": "regex_fastpath",
                     }
             except re.error:
                 continue
@@ -312,4 +320,7 @@ def get_dreaming_metrics() -> dict[str, Any]:
         "total_compiled_fastpaths": int(row["total_fp"]) if row else 0,
         "total_fastpath_hits": int(row["total_hits"]) if row else 0,
         "estimated_tokens_saved": int(row["total_tokens_saved"]) if row else 0,
+        "saved_tokens_are_estimate": True,
+        "compiler_method": "regex_fastpath",
+        "is_neural_ml": False,
     }

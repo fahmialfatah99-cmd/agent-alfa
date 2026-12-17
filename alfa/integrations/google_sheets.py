@@ -14,6 +14,11 @@ from typing import Any
 from alfa.config.domain import MANDOR_NAME_MAP
 from alfa.core import database
 from alfa.core.config import ensure_env_loaded
+from alfa.core.model_defaults import (
+    DEFAULT_GEMINI_MODEL,
+    is_dead_model,
+    resolve_live_model,
+)
 
 try:  # googleapiclient opsional pada instalasi minimal
     from googleapiclient.errors import HttpError as _GSheetHttpError
@@ -607,7 +612,7 @@ def parse_and_record_material_text(
         model = _main_brain_gemini_model()
     except Exception:
         client = None
-        model = "gemini-2.5-flash"
+        model = DEFAULT_GEMINI_MODEL
 
     if client is None:
         try:
@@ -616,7 +621,7 @@ def parse_and_record_material_text(
             from alfa.swarm.llm_client import get_agent_api_client
             _, api_key, model_name, _, _ = get_agent_api_client({"provider": "gemini"})
             client = genai.Client(api_key=api_key)
-            model = model_name or "gemini-2.5-flash"
+            model = resolve_live_model(model_name)
         except Exception as exc:
             logger.debug("Kegagalan tak terduga di parse_and_record_material_text: %s", exc)
 
@@ -655,11 +660,19 @@ OUTPUT WAJIB HANYA JSON MURNI TANPA MARKDOWN:
 ]
 """
 
-    candidate_models = []
-    if model:
-        candidate_models.append(model)
-    for m in ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.5-flash"]:
-        if m not in candidate_models:
+    candidate_models: list[str] = []
+    live_model = resolve_live_model(model)
+    if live_model:
+        candidate_models.append(live_model)
+    for m in [
+        "gemini-3.8-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+    ]:
+        if m not in candidate_models and not is_dead_model(m):
             candidate_models.append(m)
 
     resp = None

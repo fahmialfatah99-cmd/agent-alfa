@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from alfa.core.model_defaults import resolve_live_model
 from alfa.dashboard.routes.auth import require_admin
 from alfa.dashboard.routes.system.provider_catalog import PROVIDER_MODELS
 
@@ -255,7 +256,7 @@ async def validate_raw_api_key(payload: dict[str, Any]):
             from google import genai
             from google.genai import types
 
-            target_model = model or "gemini-3.6-flash"
+            target_model = resolve_live_model(model)
             genai_client: Any = genai.Client(api_key=api_key)
             await genai_client.aio.models.generate_content(
                 model=target_model,

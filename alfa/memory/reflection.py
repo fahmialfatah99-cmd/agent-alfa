@@ -20,6 +20,7 @@ import logging
 import os
 import sqlite3
 
+from alfa.core.model_defaults import resolve_live_model
 from alfa.memory import config as memory_config
 from alfa.memory.safety import redact_secrets
 
@@ -82,7 +83,7 @@ async def reflect_recent_conversation(
             provider=brain["provider"],
             base_url=brain["base_url"],
             api_key=brain["api_key"],
-            model=brain["model"] or "gemini-3.5-flash",
+            model=resolve_live_model(brain.get("model")),
             system_instruction=(
                 "Kamu adalah mesin ekstraksi memori. Balas HANYA JSON array valid, "
                 "tanpa penjelasan, tanpa markdown fence."

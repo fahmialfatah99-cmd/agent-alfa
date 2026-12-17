@@ -92,7 +92,7 @@ class TestGetSystemSettings:
         out = self._call(sa)
         assert out["env"]["masked_gemini_key"] == ""
         assert out["env"]["has_gemini_key"] is False
-        assert out["env"]["gemini_model"] == "gemini-3.6-flash"
+        assert out["env"]["gemini_model"] == "gemini-3.8-flash"
 
     def test_reads_prompt_file_when_present(self, db, tmp_path, monkeypatch):
         import alfa.dashboard.routes.system.settings_admin as sa

@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from alfa.core import database
 from alfa.core.config import active_env_path
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL, resolve_live_model
 from alfa.dashboard.common import REPO_ROOT, safe_int
 from alfa.dashboard.routes.auth import require_admin
 
@@ -157,7 +158,7 @@ async def get_system_settings(request: Request):
                 gemini_key and gemini_key != "your_gemini_api_key_here"
             ),
             "masked_gemini_key": masked_gemini_key,
-            "gemini_model": env_vals.get("GEMINI_MODEL", "gemini-3.6-flash"),
+            "gemini_model": resolve_live_model(env_vals.get("GEMINI_MODEL")),
             "allowed_user_ids": env_vals.get("ALLOWED_USER_IDS", ""),
             "system_instruction": active_instruction,
             "system_instruction_source": prompt_source,
@@ -211,9 +212,10 @@ async def models_for_key(request: Request, key_id: int):
                 pass
             if not models:
                 models = [
-                    "gemini-3.7-flash",
-                    "gemini-3.6-flash",
-                    "gemini-3.6-flash-lite",
+                    DEFAULT_GEMINI_MODEL,
+                    "gemini-3.8-flash-lite",
+                    "gemini-3.8-pro",
+                    "gemini-3.5-flash",
                     "gemini-3.1-pro-preview",
                     "gemini-3.1-flash-lite",
                     "gemini-3-flash-preview",
@@ -281,6 +283,7 @@ async def antigravity_apply_model(payload: dict[str, Any], request: Request):
     """Terapkan model Antigravity sebagai KUNCI CADANGAN (+ opsional semua agen)."""
     require_admin(request)
     model = str(payload.get("model", "")).strip()
+    selected_model = resolve_live_model(model)
     apply_all = bool(payload.get("apply_all_agents", True))
     as_main_brain = bool(payload.get("as_main_brain", False))
 
@@ -294,14 +297,14 @@ async def antigravity_apply_model(payload: dict[str, Any], request: Request):
             name="Antigravity Multi-Account",
             provider="custom",
             api_key="antigravity",
-            default_model=model or "gemini-3.6-flash",
+            default_model=selected_model,
             base_url="http://127.0.0.1:8890/v1",
             set_active=False,
         )
         key_id = r.get("id")
     else:
         key_id = target_key["id"]
-        database.update_api_key_model(key_id, model or "gemini-3.6-flash")
+        database.update_api_key_model(key_id, selected_model)
 
     updated = []
     if apply_all:
@@ -311,7 +314,7 @@ async def antigravity_apply_model(payload: dict[str, Any], request: Request):
                     a["id"],
                     {
                         "provider": "custom",
-                        "model": model or "gemini-3.6-flash",
+                        "model": selected_model,
                         "api_key_id": key_id,
                     },
                 )
@@ -322,7 +325,7 @@ async def antigravity_apply_model(payload: dict[str, Any], request: Request):
 
     if as_main_brain and key_id is not None:
         brain_res = await antigravity_set_main_brain_impl(
-            int(key_id), model or "gemini-3.6-flash"
+            int(key_id), selected_model
         )
         main_brain_info = brain_res.get("main_brain")
         brain_note = " Otak utama dialihkan ke Antigravity."
@@ -335,13 +338,13 @@ async def antigravity_apply_model(payload: dict[str, Any], request: Request):
     return {
         "status": "success",
         "key_id": key_id,
-        "model": model,
+        "model": selected_model,
         "agents_updated": updated,
         "agents_count": len(updated),
         "as_main_brain": as_main_brain,
         "main_brain": main_brain_info,
         "message": (
-            f"Kunci cadangan '{model}' siap ({len(updated)} agen swarm ikut memakai)."
+            f"Kunci cadangan '{selected_model}' siap ({len(updated)} agen swarm ikut memakai)."
             f"{brain_note}"
         ),
     }
@@ -377,7 +380,7 @@ async def test_main_brain_combo(payload: dict[str, Any], request: Request):
 
             client = _genai.Client(api_key=row["api_key"])
             resp = await client.aio.models.generate_content(
-                model=model or "gemini-3.6-flash",
+                model=resolve_live_model(model),
                 contents="Balas satu kata: SIAP",
                 config=_types.GenerateContentConfig(max_output_tokens=100),
             )
@@ -433,6 +436,8 @@ async def set_main_brain_endpoint(payload: dict[str, Any], request: Request):
     require_admin(request)
     raw_key_id = payload.get("key_id")
     model_override = str(payload.get("model", "") or "").strip()
+    if model_override:
+        model_override = resolve_live_model(model_override)
     if raw_key_id is None:
         raise HTTPException(
             status_code=400, detail="key_id wajib berupa angka."
@@ -459,7 +464,9 @@ async def set_main_brain_endpoint(payload: dict[str, Any], request: Request):
                         a["id"],
                         {
                             "provider": key_row["provider"],
-                            "model": model_override or key_row["default_model"],
+                            "model": resolve_live_model(
+                                model_override or key_row["default_model"]
+                            ),
                             "api_key_id": key_id,
                         },
                     )

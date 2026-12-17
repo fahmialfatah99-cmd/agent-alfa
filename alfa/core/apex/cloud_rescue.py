@@ -1,11 +1,11 @@
 """
-Phase 1 Perfection: Resilient Cloud-Local Media Vault & Auto-Rescue Bridge for ALFA OS.
+Local-first media vault & rescue bridge untuk ALFA OS.
 
-Guarantees 0% data/media loss when Google Drive Service Account uploads are rejected
-by quota limits ('[Drive] Upload ditolak'). Automatically vaults field media and
-Master Ledgers into a structured local repository (`sandbox_workspace/wa_media_vault/`)
-and attempts non-intrusive OAuth2 user-token cloud synchronization without touching
-`wa-sheets-bot.service`.
+Menyimpan field media dan Master Ledgers ke repositori lokal terstruktur
+(`sandbox_workspace/wa_media_vault/`) dengan backup best-effort, misalnya saat
+upload Google Drive Service Account ditolak kuota ('[Drive] Upload ditolak').
+Sinkronisasi cloud OAuth2 hanya berjalan bila diaktifkan eksplisit. Modul ini
+TIDAK menjamin 0% kehilangan data/media dan tidak menyentuh `wa-sheets-bot.service`.
 """
 
 from __future__ import annotations

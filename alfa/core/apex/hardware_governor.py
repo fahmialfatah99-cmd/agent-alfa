@@ -1,9 +1,10 @@
 """
-Level 5+ Adaptive Hardware & Thermal Governor for ALFA OS.
+Hardware & thermal governor untuk ALFA OS.
 
-Monitors physical host metrics (CPU load, RAM, Swap, CPU Thermal sensors on Linux)
-and dynamically governs background cognitive tasks (Dreaming, Indexing, Synthesis)
-while enforcing strict quarantine protection for critical services (wa-sheets-bot).
+Memantau metrik host (CPU load, RAM, Swap, sensor termal CPU di Linux) dan
+mengatur penjadwalan tugas latar (fast-path compilation, indexing, synthesis)
+berdasarkan ambang sederhana, sambil menjaga proteksi service kritis
+(wa-sheets-bot).
 """
 
 from __future__ import annotations

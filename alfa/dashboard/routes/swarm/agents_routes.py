@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from alfa.core import database
+from alfa.core.model_defaults import DEFAULT_GEMINI_MODEL
 from alfa.dashboard.routes.auth import require_admin
 
 router = APIRouter()
@@ -65,7 +66,7 @@ async def create_custom_agent(payload: dict[str, Any]):
     persona = payload.get("persona", "")
     system_instruction = payload.get("system_instruction", "")
     provider = payload.get("provider", "gemini")
-    model = payload.get("model", "gemini-3.5-flash")
+    model = payload.get("model", DEFAULT_GEMINI_MODEL)
     api_key_id = payload.get("api_key_id")
     avatar_emoji = payload.get("avatar_emoji", "🤖")
     color_theme = payload.get("color_theme", "cyan")
