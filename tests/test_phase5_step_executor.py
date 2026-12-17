@@ -100,6 +100,36 @@ def test_verify_mechanical_accepts_success_with_tool(monkeypatch):
     assert passed is True
 
 
+def test_verify_mechanical_rejects_generic_tool_without_evidence(monkeypatch):
+    """status success + tool generik LLM saja bukan bukti eksekusi nyata."""
+    monkeypatch.setenv("ALFA_SWARM_JUDGE", "mechanical")
+    passed, feedback = _run(
+        se._verify_step_result(
+            "analisa data", {"status": "success", "tool_used": "agentic_autonomous"}
+        )
+    )
+    assert passed is False
+    assert "tool generik" in feedback
+
+
+def test_verify_mechanical_accepts_generic_tool_with_deliverable(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALFA_SWARM_JUDGE", "mechanical")
+    report = tmp_path / "LAPORAN.md"
+    report.write_text("hasil nyata", encoding="utf-8")
+    passed, feedback = _run(
+        se._verify_step_result(
+            "analisa data",
+            {
+                "status": "success",
+                "tool_used": "agentic_autonomous",
+                "deliverable_file": str(report),
+            },
+        )
+    )
+    assert passed is True
+    assert feedback == ""
+
+
 def test_verify_mechanical_rejects_without_evidence(monkeypatch):
     monkeypatch.setenv("ALFA_SWARM_JUDGE", "mechanical")
     passed, feedback = _run(se._verify_step_result("analisa", {"status": "error"}))

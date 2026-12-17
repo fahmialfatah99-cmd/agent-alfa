@@ -65,10 +65,11 @@ def build_and_verify_fullstack_app(
     Autonomous Software Factory Pipeline:
     1. Scaffolds project directory directly in `~/Dokumen/ALFA_SWARM_OUTPUTS/websites/<slug>` (or `sites_root`).
     2. Applies Self-Healing HTML/AST repairs if `auto_heal=True`.
-    3. Executes 4-Stage E2E Verification Gate (including Live HTTP 200 Smoke Test).
+    3. Executes the static verification gate (AST/HTML audit + static HTTP smoke test).
     4. Syncs with `/sites` registry (`refresh_registry()`) so the app immediately appears in `/sites`.
 
-    A build that does not reach `PRODUCTION_READY` is rolled back and is NOT published to `/sites`.
+    A build that does not reach `STATIC_VERIFIED` is rolled back and is NOT published to `/sites`.
+    This gate does not test a running backend or real API/browser flow.
     """
     try:
         init_software_factory_tables()
@@ -122,14 +123,14 @@ def build_and_verify_fullstack_app(
 
     # Atomic rollback for failed builds (keeps the sites directory free of broken apps).
     rolled_back = False
-    if e2e["status"] != "PRODUCTION_READY" and atomic_rollback_on_failure:
+    if e2e["status"] != "STATIC_VERIFIED" and atomic_rollback_on_failure:
         _restore_backups({os.path.join(app_dir, name): prior[name] for name in tracked})
         rolled_back = True
         e2e["atomic_rolled_back"] = True
 
     # Stage 4: Sync directly with ALFA `/sites` registry — only for healthy builds.
     sites_registered = False
-    if e2e["status"] == "PRODUCTION_READY" and not rolled_back:
+    if e2e["status"] == "STATIC_VERIFIED" and not rolled_back:
         try:
             from alfa.tools.system.sites import refresh_registry
 
@@ -176,7 +177,7 @@ def build_and_verify_fullstack_app(
         conn.commit()
 
     return {
-        "status": "success" if e2e["status"] == "PRODUCTION_READY" else "needs_attention",
+        "status": "success" if e2e["status"] == "STATIC_VERIFIED" else "needs_attention",
         "build_id": build_id,
         "app_slug": slug_clean,
         "title": title,
@@ -386,7 +387,7 @@ def build_and_verify_multifile_repo(
 
         score = max(0, min(100, score_box[0]))
         ver_status = (
-            "PRODUCTION_READY"
+            "STATIC_VERIFIED"
             if score >= 85 and not issues
             else "ROLLED_BACK"
             if (issues and atomic_rollback_on_failure)
@@ -422,7 +423,7 @@ def build_and_verify_multifile_repo(
                     mf,
                     indent=2,
                 )
-        if ver_status == "PRODUCTION_READY":
+        if ver_status == "STATIC_VERIFIED":
             try:
                 from alfa.tools.system.sites import refresh_registry
 
@@ -483,7 +484,7 @@ def build_and_verify_multifile_repo(
         conn.commit()
 
     return {
-        "status": "success" if ver_status == "PRODUCTION_READY" else "rolled_back" if rolled_back else "needs_attention",
+        "status": "success" if ver_status == "STATIC_VERIFIED" else "rolled_back" if rolled_back else "needs_attention",
         "build_id": build_id,
         "repo_slug": slug_clean,
         "title": title,

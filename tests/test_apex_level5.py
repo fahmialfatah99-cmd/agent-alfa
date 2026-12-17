@@ -347,10 +347,14 @@ def test_universal_computer_use_engine():
     assert env_info["status"] == "success"
     assert "screen_resolution" in env_info
 
-    # Vision Grid Screenshot capture
+    # Vision Grid Screenshot capture: real capture if display/tool exists,
+    # otherwise an honest error (never a synthetic fake screenshot).
     cap_res = apex_computer_use_action(action="capture_grid")
-    assert cap_res["status"] == "success"
-    assert cap_res["with_grid"] is True
+    assert cap_res["status"] in ("success", "error")
+    if cap_res["status"] == "success":
+        assert cap_res["with_grid"] is True
+    else:
+        assert "Tidak ada gambar sintetis" in cap_res["message"]
 
     # Simulated click action
     click_res = execute_gui_action(action="click", x=400, y=300, dry_run=True)
@@ -426,7 +430,12 @@ def get_analytics_summary() -> dict:
         sites_root=str(tmp_path / "sites"),
     )
     assert build_res["status"] == "success"
-    assert build_res["e2e_verification"]["status"] == "PRODUCTION_READY"
+    assert build_res["e2e_verification"]["status"] == "STATIC_VERIFIED"
+    assert build_res["e2e_verification"]["production_ready"] is False
+    assert (
+        build_res["e2e_verification"]["verification_scope"]
+        == "static_ast_html_http_only"
+    )
     assert build_res["e2e_verification"]["e2e_score"] == 100
     assert build_res["e2e_verification"]["live_http_smoke"]["passed"] is True
     assert build_res["e2e_verification"]["live_http_smoke"]["http_status"] == 200

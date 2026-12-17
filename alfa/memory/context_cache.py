@@ -11,6 +11,7 @@ import logging
 import os
 import sqlite3
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from alfa.memory.doc_parser import extract_document_content
@@ -23,6 +24,22 @@ DEFAULT_DB_PATH = os.getenv("ALFA_DB_PATH", os.path.join(REPO_ROOT, "agent_data.
 
 def _resolve_db_path(custom_path: str | None = None) -> str:
     return custom_path if custom_path is not None else DEFAULT_DB_PATH
+
+
+def _is_expired(expire_time: str | None) -> bool:
+    """True bila expire_time RFC3339/ISO dapat diparse dan sudah lewat."""
+    raw = (expire_time or "").strip()
+    if not raw:
+        return False
+    try:
+        normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed <= datetime.now(UTC)
+    except ValueError:
+        logger.debug("expire_time tidak dapat diparse: %r", expire_time)
+        return False
 
 
 def init_context_cache_db(db_path: str | None = None):
@@ -118,17 +135,23 @@ def create_or_get_document_cache(
 
         if row:
             expire_str = row["expire_time"]
-            # Check if still valid (or offline mockup)
-            return {
-                "status": "success",
-                "cache_name": row["cache_name"],
-                "doc_title": row["doc_title"],
-                "model": row["model"],
-                "expire_time": expire_str,
-                "cached": True,
-                "token_count": row["token_count"],
-                "message": f"Cache aktif ditemukan untuk '{row['doc_title']}'. Menghemat 80% token!",
-            }
+            if not _is_expired(expire_str):
+                return {
+                    "status": "success",
+                    "cache_name": row["cache_name"],
+                    "doc_title": row["doc_title"],
+                    "model": row["model"],
+                    "expire_time": expire_str,
+                    "cached": True,
+                    "token_count": row["token_count"],
+                    "message": f"Cache aktif ditemukan untuk '{row['doc_title']}'. Menghemat 80% token!",
+                }
+            # Cache kedaluwarsa: hapus metadata agar tidak dipakai ulang.
+            conn.execute(
+                "DELETE FROM document_context_caches WHERE cache_name = ?",
+                (row["cache_name"],),
+            )
+            conn.commit()
     finally:
         conn.close()
 
@@ -239,8 +262,11 @@ def query_cached_document(
 
     return {
         "status": "offline_fallback",
-        "answer": f"[Simulasi respon cache untuk `{cache_name}`]: Pertanyaan '{prompt}' siap diproses.",
         "cache_used": cache_name,
+        "message": (
+            "Server-side Gemini context cache tidak tersedia (offline atau cache lokal); "
+            "tidak ada jawaban yang dihasilkan."
+        ),
     }
 
 
@@ -258,7 +284,7 @@ def list_active_context_caches(db_path: str | None = None) -> list[dict[str, Any
             ORDER BY created_at DESC
         """
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [dict(r) for r in rows if not _is_expired(r["expire_time"])]
     finally:
         conn.close()
 

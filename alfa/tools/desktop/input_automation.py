@@ -169,12 +169,29 @@ def desktop_click_coordinate(
         clicks: Number of clicks (1 for single click, 2 for double click).
     """
     try:
-        # Try ydotool (Wayland compatible)
-        btn_code = (
-            "0xC0" if button == "left" else "0xC1" if button == "right" else "0xC2"
+        x_int, y_int = int(x), int(y)
+        if x_int < 0 or y_int < 0:
+            return {
+                "status": "error",
+                "message": f"Koordinat ({x}, {y}) tidak valid; X dan Y harus >= 0.",
+            }
+        clicks_int = max(1, int(clicks))
+        btn = (button or "left").strip().lower()
+        ydotool_map = {"left": "0xC0", "right": "0xC1", "middle": "0xC2"}
+        xdotool_map = {"left": "1", "middle": "2", "right": "3"}
+        if btn not in ydotool_map:
+            return {
+                "status": "error",
+                "message": f"Tombol mouse '{button}' tidak dikenal (left/right/middle).",
+            }
+        btn_code = ydotool_map[btn]
+
+        # Try ydotool (Wayland compatible); ulangi click sesuai jumlah clicks.
+        ydotool_clicks = " && ".join(
+            [f"ydotool click {btn_code}"] * clicks_int
         )
         res = subprocess.run(
-            f"ydotool mousemove -a {x} {y} && ydotool click {btn_code}",
+            f"ydotool mousemove -a {x_int} {y_int} && {ydotool_clicks}",
             shell=True,  # nosec B602 - gated tool; coords typed int, launcher by design
             capture_output=True,
             text=True,
@@ -183,12 +200,13 @@ def desktop_click_coordinate(
         if res.returncode == 0:
             return {
                 "status": "success",
-                "message": f"Mouse berhasil diklik pada koordinat ({x}, {y}) [{button}].",
+                "message": f"Mouse berhasil diklik pada koordinat ({x_int}, {y_int}) [{btn}].",
             }
 
-        # Fallback to xdotool
+        # Fallback to xdotool; pemetaan tombol middle=2 (bukan right).
+        xdotool_clicks = " ".join([f"click {xdotool_map[btn]}"] * clicks_int)
         res = subprocess.run(
-            f"xdotool mousemove {x} {y} click {'1' if button == 'left' else '3'}",
+            f"xdotool mousemove {x_int} {y_int} {xdotool_clicks}",
             shell=True,  # nosec B602 - gated tool; coords typed int, launcher by design
             capture_output=True,
             text=True,
@@ -197,14 +215,14 @@ def desktop_click_coordinate(
         if res.returncode == 0:
             return {
                 "status": "success",
-                "message": f"Mouse berhasil diklik via xdotool pada ({x}, {y}).",
+                "message": f"Mouse berhasil diklik via xdotool pada ({x_int}, {y_int}).",
             }
 
         # Fallback to PyAutoGUI
         import pyautogui
 
         pyautogui.FAILSAFE = False
-        pyautogui.click(x=x, y=y, button=button, clicks=clicks)
+        pyautogui.click(x=x_int, y=y_int, button=btn, clicks=clicks_int)
         return {
             "status": "success",
             "message": f"Mouse berhasil diklik via PyAutoGUI pada ({x}, {y}).",

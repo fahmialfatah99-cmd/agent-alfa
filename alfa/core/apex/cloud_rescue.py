@@ -131,10 +131,16 @@ def stage_file_for_cloud_rescue(
     }
 
 
-def run_cloud_rescue_sweep(workspace_dir: str | None = None) -> dict[str, Any]:
+def run_cloud_rescue_sweep(
+    workspace_dir: str | None = None,
+    attempt_cloud_upload: bool = False,
+) -> dict[str, Any]:
     """
     Scan `sandbox_workspace` for Master Ledgers and field artifacts, ensuring every
     critical file is safely backed up in the structured local vault.
+
+    Cloud upload is opt-in via ``attempt_cloud_upload``. The default sweep is
+    local-vault-only and reports that explicitly instead of implying a cloud sync.
     """
     init_cloud_rescue_tables()
     ws = workspace_dir or os.path.abspath(
@@ -149,12 +155,24 @@ def run_cloud_rescue_sweep(workspace_dir: str | None = None) -> dict[str, Any]:
             low = fname.lower()
             if ("master" in low or "laporan" in low or "rekap" in low) and low.endswith((".xlsx", ".pdf")):
                 cluster = detect_cluster(low, DEFAULT_CLUSTER)
-                res = stage_file_for_cloud_rescue(fpath, cluster_name=cluster, attempt_cloud_upload=False)
+                res = stage_file_for_cloud_rescue(
+                    fpath,
+                    cluster_name=cluster,
+                    attempt_cloud_upload=attempt_cloud_upload,
+                )
                 if res.get("status") == "success":
                     rescued += 1
 
     metrics = get_cloud_rescue_metrics()
     metrics["newly_secured_files"] = rescued
+    metrics["cloud_upload_attempted"] = bool(attempt_cloud_upload)
+    metrics["mode"] = (
+        "local_plus_cloud_attempt" if attempt_cloud_upload else "local_vault_only"
+    )
+    if not attempt_cloud_upload:
+        metrics["note"] = (
+            "Sweep ini hanya menyimpan ke vault lokal; tidak ada upload cloud."
+        )
     return metrics
 
 

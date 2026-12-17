@@ -87,4 +87,10 @@ def _audit_html_files(
             passed.append(
                 f"Anti-Mockup Functional Primitives in {rel_f}: {real_primitives} real ops (alerts={dummy_alerts})"
             )
+            if dummy_alerts:
+                issues.append(
+                    f"Mockup alert() calls remain in {rel_f}: {dummy_alerts}. "
+                    "Replace them with real UI actions; alert() is not accepted as functionality."
+                )
+                score_box[0] -= 20
     return []

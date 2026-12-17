@@ -21,6 +21,73 @@ from alfa.core import database
 
 logger = logging.getLogger("TelegramAIAgent")
 
+
+def get_tool_count() -> int:
+    """Jumlah tool yang benar-benar terdaftar di katalog runtime."""
+    try:
+        from alfa.tools.registry import get_tool_count as _count
+
+        return int(_count())
+    except Exception:  # pragma: no cover - katalog selalu ada, ini guard import
+        return 0
+
+
+def get_help_text() -> str:
+    """Teks bantuan lengkap yang dipakai oleh /help dan tombol btn_help."""
+    tool_count = get_tool_count()
+    tools_line = (
+        f"• `/tools` - {tool_count} tools terdaftar\n"
+        if tool_count
+        else "• `/tools` - daftar tools terdaftar\n"
+    )
+    return (
+        "📖 **Daftar Perintah Lengkap:**\n\n"
+        "🧭 **Mode Eksekusi:**\n"
+        "• `/mode single|swarm|status` - Alih/lihat mode\n"
+        "• `/single [tugas]` - Single agent (pindah / sekali-jalan)\n"
+        "• `/status` - Status mode, swarm, agen, server\n\n"
+        "⚡ **Swarm Multi-Agent:**\n"
+        "• `/swarm <tugas>` - Eksekusi nyata tim agen\n"
+        "• `/swarm status|cancel` - Status / hentikan misi\n"
+        "• `/swarm model <id|nama> <provider> [model]` - Ganti model agen\n"
+        "• `/swarm template [nama]` - Misi siap pakai\n"
+        "• `/rapat <topik>` - Rapat plan (diskusi + action plan)\n"
+        "• `/resume [session]` - Lanjutkan sesi swarm\n"
+        "• `/cancel` - Hentikan misi berjalan\n\n"
+        "🤖 **Agen & Tools:**\n"
+        "• `/agents` - Daftar workforce\n"
+        "• `/persona [nama|id|reset]` - Persona single-mode\n"
+        + tools_line
+        + "• `/cekagen` - Audit kesehatan konfigurasi\n\n"
+        "☁️ **Google Sheets & Drive:**\n"
+        "• `/sheets` (`/sheet`) - Panel file & tab Google Sheets terhubung\n"
+        "• `/drive` (`/gdrive`) - Jelajahi Google Drive cloud & mount lokal\n"
+        "• `/cloud` - Hub terpadu Google Sheets & Google Drive\n"
+        "• `/setsheet [link|id]` - Konfigurasi spreadsheet aktif\n\n"
+        "🔁 **Otomasi:**\n"
+        "• `/pipeline [list|run <id>]` - Workflow DAG\n"
+        "• `/tugas` - Subagent latar & checkpoint\n"
+        "• `/cron` - Tugas berulang (single/swarm)\n"
+        "• `/budget` - Monitor kuota token harian\n"
+        "• `/proactive [status|on|off]` - Inisiatif ambient\n\n"
+        "🧰 **Lainnya:**\n"
+        "• `/menu` `/dashboard` `/sites` `/wa` `/keys` (`/vault`)\n"
+        "• `/wachat` `/wamasuk` `/wakirim` `/wacari` — pantau & kirim WA\n"
+        "• `/waformat` `/wareport` — atur & baca pencatatan otomatis\n"
+        "• `/waringkas [format]` — digest cerdas + sorotan AI (otomatis tiap 07:00)\n"
+        "• `/stats` `/memory` `/voice` `/clear` (`/reset`) `/id`\n"
+        "• Alias: `/eksekusi`=`/swarm` • `/meeting`=`/rapat` • `/tasks`=`/cron` • `/stop`=`/cancel`\n"
+        "• Alias: `/web` `/app`=`/dashboard` • `/washeets`=`/wa` • `/batal`=`/cancel` • `/resume_swarm`=`/resume` • `/reset`=`/clear`\n\n"
+        "💬 **Contoh Perintah AI:**\n"
+        "- *'Ambil screenshot desktop sekarang'* -> Mengirim foto layar aktif.\n"
+        "- *'/swarm buatkan script monitoring RAM dan jalankan'* -> Misi tim.\n"
+        "- *'/rapat strategi hemat token API'* -> Diskusi + action plan.\n"
+        "- *'Buatkan grafik plot fungsi sinus dan cosinus'* -> Menghasilkan gambar grafik.\n"
+        "- *'Cari informasi berita AI terkini hari ini'* -> Browsing real-time.\n"
+        "- *'Ingat bahwa email dev saya adalah admin@example.com'* -> Simpan memori.\n"
+        "- *'Ingatkan saya jam 18:00 untuk evaluasi project'* -> Set pengingat otomatis."
+    )
+
 async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle inline button clicks."""
     query = update.callback_query
@@ -331,54 +398,7 @@ async def _dispatch_menu_callback(update, context, data, user_id, chat_id):
         )
 
     elif data == "btn_help":
-        help_text = (
-            "📖 **Daftar Perintah Lengkap:**\n\n"
-            "🧭 **Mode Eksekusi:**\n"
-            "• `/mode single|swarm|status` - Alih/lihat mode\n"
-            "• `/single [tugas]` - Single agent (pindah / sekali-jalan)\n"
-            "• `/status` - Status mode, swarm, agen, server\n\n"
-            "⚡ **Swarm Multi-Agent:**\n"
-            "• `/swarm <tugas>` - Eksekusi nyata tim agen\n"
-            "• `/swarm status|cancel` - Status / hentikan misi\n"
-            "• `/swarm model <id|nama> <provider> [model]` - Ganti model agen\n"
-            "• `/swarm template [nama]` - Misi siap pakai\n"
-            "• `/rapat <topik>` - Rapat plan (diskusi + action plan)\n"
-            "• `/resume [session]` - Lanjutkan sesi swarm\n"
-            "• `/cancel` - Hentikan misi berjalan\n\n"
-            "🤖 **Agen & Tools:**\n"
-            "• `/agents` - Daftar workforce\n"
-            "• `/persona [nama|id|reset]` - Persona single-mode\n"
-            "• `/tools` - 148 tools real\n"
-            "• `/cekagen` - Audit kesehatan konfigurasi\n\n"
-            "☁️ **Google Sheets & Drive:**\n"
-            "• `/sheets` (`/sheet`) - Panel file & tab Google Sheets terhubung\n"
-            "• `/drive` (`/gdrive`) - Jelajahi Google Drive cloud & mount lokal\n"
-            "• `/cloud` - Hub terpadu Google Sheets & Google Drive\n"
-            "• `/setsheet [link|id]` - Konfigurasi spreadsheet aktif\n\n"
-            "🔁 **Otomasi:**\n"
-            "• `/pipeline [list|run <id>]` - Workflow DAG\n"
-            "• `/tugas` - Subagent latar & checkpoint\n"
-            "• `/cron` - Tugas berulang (single/swarm)\n"
-            "• `/budget` - Monitor kuota token harian\n"
-            "• `/proactive` - Inisiatif ambient\n\n"
-            "🧰 **Lainnya:**\n"
-            "• `/menu` `/dashboard` `/sites` `/wa` `/keys` (`/vault`)\n"
-            "• `/wachat` `/wamasuk` `/wakirim` `/wacari` — pantau & kirim WA\n"
-            "• `/waformat` `/wareport` — atur & baca pencatatan otomatis\n"
-            "• `/waringkas [format]` — digest cerdas + sorotan AI (otomatis tiap 07:00)\n"
-            "• `/stats` `/memory` `/voice` `/clear` (`/reset`) `/id`\n"
-            "• Alias: `/eksekusi`=`/swarm` • `/meeting`=`/rapat` • `/tasks`=`/cron` • `/stop`=`/cancel`\n"
-            "• Alias: `/web` `/app`=`/dashboard` • `/washeets`=`/wa` • `/batal`=`/cancel` • `/resume_swarm`=`/resume` • `/reset`=`/clear`\n\n"
-            "💬 **Contoh Perintah AI:**\n"
-            "- *'Ambil screenshot desktop sekarang'* -> Mengirim foto layar aktif.\n"
-            "- *'/swarm buatkan script monitoring RAM dan jalankan'* -> Misi tim.\n"
-            "- *'/rapat strategi hemat token API'* -> Diskusi + action plan.\n"
-            "- *'Buatkan grafik plot fungsi sinus dan cosinus'* -> Menghasilkan gambar grafik.\n"
-            "- *'Cari informasi berita AI terkini hari ini'* -> Browsing real-time.\n"
-            "- *'Ingat bahwa email dev saya adalah admin@example.com'* -> Simpan memori.\n"
-            "- *'Ingatkan saya jam 18:00 untuk evaluasi project'* -> Set pengingat otomatis."
-        )
-        await safe_send_message(context, chat_id, help_text)
+        await safe_send_message(context, chat_id, get_help_text())
 
     elif data in ("btn_mode_single", "btn_mode_swarm", "btn_status"):
         from alfa.bot.mode_commands import (
@@ -558,22 +578,4 @@ async def _dispatch_menu_callback(update, context, data, user_id, chat_id):
             context,
             chat_id,
             f"📱 **Status WhatsApp Bot:** {st_status}\n\n```\n{res.get('details', '')}\n```",
-        )
-
-    elif data == "btn_wa_restart":
-        res = tools.manage_wa_sheets_bot("restart")
-        await safe_send_message(
-            context, chat_id, f"🔄 {res.get('message', 'Restart diproses.')}"
-        )
-
-    elif data == "btn_wa_start":
-        res = tools.manage_wa_sheets_bot("start")
-        await safe_send_message(
-            context, chat_id, f"▶️ {res.get('message', 'Start diproses.')}"
-        )
-
-    elif data == "btn_wa_stop":
-        res = tools.manage_wa_sheets_bot("stop")
-        await safe_send_message(
-            context, chat_id, f"⏹️ {res.get('message', 'Stop diproses.')}"
         )

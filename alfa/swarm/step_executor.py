@@ -102,6 +102,39 @@ async def _decompose_task(
         return {}
 
 
+_GENERIC_TOOL_EVIDENCE = frozenset(
+    {"", "agentic_autonomous", "ai_agent_task", "strategic_orchestration"}
+)
+
+
+def _mechanical_judge_verdict(
+    claims_file_work: bool, fs_changed: Any, step_result: dict[str, Any]
+) -> tuple[bool, str]:
+    """Keputusan judge mekanis tanpa LLM.
+
+    PASS hanya bila ada bukti nyata: file berubah untuk klaim kerja file,
+    tool spesifik (bukan tool generik LLM), atau deliverable/data yang
+    benar-benar ada. ``status: success`` + tool generik saja TIDAK cukup.
+    """
+    if step_result.get("status") != "success":
+        return False, "FAIL: mechanical judge — status eksekusi bukan success"
+    if claims_file_work and fs_changed:
+        return True, ""
+    tool_used = str(step_result.get("tool_used") or "").strip()
+    deliverable = step_result.get("deliverable_file")
+    has_deliverable = bool(step_result.get("deliverable_data")) or bool(
+        deliverable and os.path.exists(str(deliverable))
+    )
+    if tool_used and tool_used not in _GENERIC_TOOL_EVIDENCE:
+        return True, ""
+    if has_deliverable or (fs_changed is not None and fs_changed > 0):
+        return True, ""
+    return False, (
+        "FAIL: mechanical judge — tidak ada bukti eksekusi nyata "
+        "(tool generik tanpa file/deliverable)"
+    )
+
+
 async def _verify_step_result(task: str, step_result: dict[str, Any]) -> tuple:
     """LLM judge for a swarm execution step. Returns (passed: bool, feedback: str)."""
     low_task = (task or "").lower()
@@ -148,11 +181,7 @@ async def _verify_step_result(task: str, step_result: dict[str, Any]) -> tuple:
     # deterministik, offline-safe). Opt-in ke judge LLM lewat
     # ALFA_SWARM_JUDGE=llm.
     if os.getenv("ALFA_SWARM_JUDGE", "mechanical").strip().lower() == "mechanical":
-        if claims_file_work and fs_changed:
-            return True, ""
-        if step_result.get("status") == "success" and step_result.get("tool_used"):
-            return True, ""
-        return False, "FAIL: mechanical judge — tidak ada bukti eksekusi nyata"
+        return _mechanical_judge_verdict(claims_file_work, fs_changed, step_result)
 
     summary = (step_result.get("execution_summary") or "")[:600]
     fs_evidence = ""
@@ -187,13 +216,12 @@ async def _verify_step_result(task: str, step_result: dict[str, Any]) -> tuple:
         logger.warning(
             "Verification call failed (using mechanical fallback): %r", ver_err
         )
-        if claims_file_work and fs_changed:
+        passed, reason = _mechanical_judge_verdict(
+            claims_file_work, fs_changed, step_result
+        )
+        if passed:
             return True, ""
-        status_ok = step_result.get("status") == "success"
-        has_tool = bool(step_result.get("tool_used"))
-        if status_ok and has_tool:
-            return True, ""
-        return False, "verifier offline dan tidak ada bukti eksekusi nyata"
+        return False, f"verifier offline — {reason}"
 
 
 async def _single_shot_edit_fallback(

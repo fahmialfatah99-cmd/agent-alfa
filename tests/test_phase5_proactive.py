@@ -643,7 +643,6 @@ class _FakeClient:
 
 def test_ambient_sends_initiative_and_persists(monkeypatch, ambient):
     client = _FakeClient()
-    monkeypatch.setattr(pa, "gemini_client", object())
     monkeypatch.setattr(pa, "resolve_main_gemini", lambda: (client, 7, "Gemini"))
     monkeypatch.setattr(pa, "_main_brain_gemini_model", lambda: "m")
     _stop_after(monkeypatch, pa, calls=2)
@@ -660,7 +659,6 @@ def test_ambient_sends_initiative_and_persists(monkeypatch, ambient):
 
 def test_ambient_skips_no_action(monkeypatch, ambient):
     client = _FakeClient(text="NO_ACTION")
-    monkeypatch.setattr(pa, "gemini_client", object())
     monkeypatch.setattr(pa, "resolve_main_gemini", lambda: (client, 7, "Gemini"))
     monkeypatch.setattr(pa, "_main_brain_gemini_model", lambda: "m")
     _stop_after(monkeypatch, pa, calls=2)
@@ -692,7 +690,6 @@ def test_ambient_quiet_hour_runs_memory_consolidation(monkeypatch, ambient):
 
 
 def test_ambient_429_backs_off_one_hour(monkeypatch, ambient):
-    monkeypatch.setattr(pa, "gemini_client", object())
 
     async def boom(uid):
         msg = "429 RESOURCE_EXHAUSTED"
@@ -707,14 +704,11 @@ def test_ambient_429_backs_off_one_hour(monkeypatch, ambient):
 
 
 def test_ambient_without_key_or_client(monkeypatch, ambient):
-    monkeypatch.setattr(pa, "gemini_client", None)
-    _stop_after(monkeypatch, pa, calls=2)
-    _run(pa.proactive_ambient_agent_loop(_app()))
-
-    monkeypatch.setattr(pa, "gemini_client", object())
+    """Tanpa klien Gemini yang aktif, loop hanya error jujur dan tidak mengirim pesan."""
     monkeypatch.setattr(pa, "resolve_main_gemini", lambda: (None, None, ""))
     _stop_after(monkeypatch, pa, calls=2)
     _run(pa.proactive_ambient_agent_loop(_app()))
+    assert ambient.sent == []
 
 
 def test_ambient_respects_daily_ping_limit(monkeypatch, ambient):
@@ -722,7 +716,6 @@ def test_ambient_respects_daily_ping_limit(monkeypatch, ambient):
     config["pings_today"] = 4
     config["last_ping_date"] = _FixedDateTime.fixed.strftime("%Y-%m-%d")
     ambient.config_path.write_text(json.dumps(config), encoding="utf-8")
-    monkeypatch.setattr(pa, "gemini_client", object())
     client = _FakeClient()
     monkeypatch.setattr(pa, "resolve_main_gemini", lambda: (client, 7, "G"))
     _stop_after(monkeypatch, pa, calls=2)

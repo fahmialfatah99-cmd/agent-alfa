@@ -318,6 +318,6 @@ def test_cloud_ai_dispatcher(ae):
     out = ae._generate_cloud_ai_video(
         "kling", "KEY", [], "Produk", "prompt", "narasi", "1", "2", "voice", None
     )
-    assert out["status"] == "pending_api_dispatch"
+    assert out["status"] == "not_implemented"
     assert out["engine"] == "kling"
-    assert "KLING" in out["message"]
+    assert "belum diimplementasikan" in out["message"]

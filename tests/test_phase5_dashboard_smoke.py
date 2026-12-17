@@ -177,6 +177,16 @@ def test_telemetry_routes(client):
     assert services.json()["status"] == "success"
 
 
+def test_telemetry_without_battery_reports_null(client, monkeypatch):
+    """Tanpa sensor baterai, /api/stats tidak boleh mengarang 100% / plugged."""
+    from alfa.dashboard.routes.system import telemetry
+
+    monkeypatch.setattr(telemetry.psutil, "sensors_battery", lambda: None)
+    stats = client.get("/api/stats").json()
+    assert stats["status"] == "success"
+    assert stats["battery"] is None
+
+
 def test_trust_and_trace_routes(client):
     trust = client.get("/api/v1/trust/summary")
     assert trust.status_code == 200

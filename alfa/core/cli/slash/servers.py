@@ -39,24 +39,54 @@ class SlashServersMixin:
             )
 
         elif sub == "start":
-            print_status("Memulai semua server ekosistem ALFA...", "info")
-            auto_start_all_servers(verbose=True)
-            self.server_reachable = True
+            print_status("Memulai server ekosistem ALFA...", "info")
+            results = auto_start_all_servers(verbose=False)
+            for name, info in results.items():
+                icon = "🟢" if info.get("ok") else "🔴"
+                print(f"  {icon} {name}: {info.get('status')}")
+            dash_ok = bool(results.get("dashboard", {}).get("ok"))
+            bot_ok = bool(results.get("bot", {}).get("ok"))
+            self.server_reachable = dash_ok or bot_ok
+            if self.server_reachable:
+                print_status("Server yang tersedia sudah berjalan.", "success")
+            else:
+                print_status(
+                    "Tidak ada server yang berhasil dinyalakan. Periksa pesan di atas.",
+                    "error",
+                )
 
         elif sub == "stop":
             print_status("Menghentikan server latar belakang...", "warning")
-            stop_all_servers()
+            results = stop_all_servers()
+            stopped = [name for name, ok in results.items() if ok]
+            if stopped:
+                print_status(
+                    f"Dihentikan: {', '.join(stopped)}. Yang tidak aktif dilewati.",
+                    "success",
+                )
+            else:
+                print_status(
+                    "Tidak ada proses yang bisa dihentikan (mungkin sudah mati).",
+                    "warning",
+                )
             self.server_reachable = False
-            print_status("Server berhasil dihentikan.", "success")
 
         elif sub == "restart":
-            print_status("Me-restart semua server ekosistem ALFA...", "info")
+            print_status("Me-restart server ekosistem ALFA...", "info")
             stop_all_servers()
             import time
 
             time.sleep(1)
-            auto_start_all_servers(verbose=True)
-            self.server_reachable = True
+            results = auto_start_all_servers(verbose=False)
+            for name, info in results.items():
+                icon = "🟢" if info.get("ok") else "🔴"
+                print(f"  {icon} {name}: {info.get('status')}")
+            self.server_reachable = bool(
+                results.get("dashboard", {}).get("ok")
+                or results.get("bot", {}).get("ok")
+            )
+            if not self.server_reachable:
+                print_status("Restart gagal: tidak ada server yang aktif.", "error")
 
         else:
             print_status(
@@ -75,11 +105,19 @@ class SlashServersMixin:
         if not os.path.exists(filepath):
             print_status(f"File tidak ditemukan: {filepath}", "error")
             return
-        print_status("Endpoint upload sedang disiapkan di backend server.", "info")
+        print_status(
+            "Upload via CLI belum diimplementasikan. Gunakan dashboard web "
+            "(POST /api/tools/upload) atau upload Google Drive.",
+            "warning",
+        )
 
     def do_slash_download(self, arg: str) -> None:
         """Download file dari server ALFA. Usage: /download <filename>"""
         if not getattr(self, "session_token", None):
             print_status("Login terlebih dahulu.", "warning")
             return
-        print_status("Endpoint download sedang disiapkan di backend server.", "info")
+        print_status(
+            "Download via CLI belum diimplementasikan. Gunakan dashboard web "
+            "(GET /api/artifacts/download?path=...).",
+            "warning",
+        )

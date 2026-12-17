@@ -597,8 +597,8 @@ Examples:
     ask_parser.add_argument(
         "--standalone",
         action="store_true",
-        default=True,
-        help="Gunakan engine Direct AI",
+        default=False,
+        help="Paksa gunakan engine Direct AI (abaikan --mode)",
     )
     ask_parser.add_argument(
         "--provider",
@@ -608,7 +608,7 @@ Examples:
     )
     ask_parser.add_argument("--model", type=str, help="Pilih model AI")
     ask_parser.add_argument(
-        "--stream", action="store_true", default=True, help="Streaming output"
+        "--stream", action="store_true", default=False, help="Streaming output"
     )
     ask_parser.add_argument(
         "--agent",

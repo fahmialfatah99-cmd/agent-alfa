@@ -294,6 +294,7 @@ async def test_fast_wa_clear_history(monkeypatch):
         patch("alfa.bot.handlers.safe_send_message", new_callable=AsyncMock) as send,
         patch("alfa.bot.handlers.database.save_chat_message", new_callable=AsyncMock),
     ):
+        clear.return_value = {"status": "success", "cleared_targets": ["buffer_incoming_file"]}
         handled = await h.try_handle_fast_wa(update, ctx, "WA, hapus riwayat teks")
     assert handled is True
     clear.assert_called_once_with(target="all", clear_archive=True, clear_read_state=True)

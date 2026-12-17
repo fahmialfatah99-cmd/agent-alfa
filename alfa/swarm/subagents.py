@@ -148,12 +148,25 @@ def spawn_subagent(
 
     try:
         loop = asyncio.get_running_loop()
-        loop.create_task(
-            _run_subagent_worker(task_id, user_id, chat_id, role, task_description)
-        )
     except RuntimeError:
-        pass
+        message = (
+            "Subagent tidak diluncurkan: tidak ada event loop asyncio aktif. "
+            "Panggil spawn_subagent dari konteks async (mis. handler bot)."
+        )
+        logger.error(message)
+        database.update_subagent_task_sync(
+            task_id=task_id, status="failed", result=message
+        )
+        return {
+            "status": "error",
+            "task_id": task_id,
+            "role": role,
+            "message": message,
+        }
 
+    loop.create_task(
+        _run_subagent_worker(task_id, user_id, chat_id, role, task_description)
+    )
     return {
         "status": "success",
         "task_id": task_id,

@@ -93,10 +93,13 @@ def _run_live_http_smoke_test(app_dir: str, entry_rel: str = "index.html") -> di
 
 def verify_fullstack_project_e2e(app_dir: str) -> dict[str, Any]:
     """
-    Run the 4-Stage Devin-Style E2E Verification Gate (including Live HTTP Smoke Test).
+    Run the static verification gate: Python AST, HTML/DOM audit, and a
+    local static-file HTTP smoke test.
 
-    Fail-closed: the live HTTP stage is mandatory whenever the project ships any HTML, and a
-    stage that could not run is recorded as an issue (never as a silent pass).
+    This is NOT a full-stack runtime E2E test: no backend server, API route,
+    database, or browser interaction is exercised. The result therefore never
+    claims ``PRODUCTION_READY``; it reports ``STATIC_VERIFIED`` with an explicit
+    scope and limitations.
     """
     empty_smoke: dict[str, Any] = {"passed": False, "http_status": 0, "bytes_received": 0}
     if not app_dir or not os.path.isdir(app_dir):
@@ -147,10 +150,17 @@ def verify_fullstack_project_e2e(app_dir: str) -> dict[str, Any]:
         stages["live_http"] = "skipped"
 
     score = max(0, min(100, score_box[0]))
-    ver_status = "PRODUCTION_READY" if score >= 85 and not issues else "NEEDS_REPAIR"
+    ver_status = "STATIC_VERIFIED" if score >= 85 and not issues else "NEEDS_REPAIR"
 
     return {
         "status": ver_status,
+        "production_ready": False,
+        "verification_scope": "static_ast_html_http_only",
+        "limitations": [
+            "Backend runtime/API routes are not started or tested.",
+            "No database, browser interaction, or end-to-end user flow is exercised.",
+            "HTTP smoke test only serves static files via SimpleHTTPRequestHandler.",
+        ],
         "e2e_score": score,
         "passed_checks": passed_checks,
         "issues": issues,

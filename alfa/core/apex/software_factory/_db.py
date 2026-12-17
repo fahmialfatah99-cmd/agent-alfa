@@ -22,8 +22,8 @@ def init_software_factory_tables() -> None:
                 app_slug TEXT UNIQUE,
                 title TEXT,
                 app_dir TEXT,
-                verification_status TEXT DEFAULT 'PRODUCTION_READY',
-                e2e_score INTEGER DEFAULT 100,
+                verification_status TEXT DEFAULT 'STATIC_VERIFIED',
+                e2e_score INTEGER DEFAULT 0,
                 diagnostics_json TEXT DEFAULT '{}',
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -47,7 +47,7 @@ def _row_value(row: Any, key: str, index: int, default: Any = None) -> Any:
 
 def get_software_factory_metrics() -> dict[str, Any]:
     """Return telemetry for the Autonomous Full-Stack Software Factory."""
-    empty = {"total_builds": 0, "production_ready_builds": 0, "avg_e2e_score": 100.0}
+    empty = {"total_builds": 0, "static_verified_builds": 0, "avg_e2e_score": 0.0}
     try:
         init_software_factory_tables()
         with get_sync_db() as conn:
@@ -55,8 +55,8 @@ def get_software_factory_metrics() -> dict[str, Any]:
                 """
                 SELECT
                     COUNT(*) AS total_builds,
-                    COALESCE(SUM(CASE WHEN verification_status = 'PRODUCTION_READY' THEN 1 ELSE 0 END), 0) AS prod_ready,
-                    COALESCE(AVG(e2e_score), 100.0) AS avg_score
+                    COALESCE(SUM(CASE WHEN verification_status = 'STATIC_VERIFIED' THEN 1 ELSE 0 END), 0) AS static_verified,
+                    COALESCE(AVG(e2e_score), 0.0) AS avg_score
                 FROM alfa_software_factory_builds
                 """
             ).fetchone()
@@ -65,6 +65,6 @@ def get_software_factory_metrics() -> dict[str, Any]:
         return empty
     return {
         "total_builds": int(_row_value(row, "total_builds", 0, 0) or 0),
-        "production_ready_builds": int(_row_value(row, "prod_ready", 1, 0) or 0),
-        "avg_e2e_score": round(float(_row_value(row, "avg_score", 2, 100.0) or 100.0), 1),
+        "static_verified_builds": int(_row_value(row, "static_verified", 1, 0) or 0),
+        "avg_e2e_score": round(float(_row_value(row, "avg_score", 2, 0.0) or 0.0), 1),
     }

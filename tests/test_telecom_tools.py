@@ -468,7 +468,7 @@ def test_inspect_field_surat_jalan_image_unsupported_format(tmp_path):
     assert "tidak didukung" in res["message"]
 
 
-def test_inspect_field_surat_jalan_image_valid(tmp_path, monkeypatch):
+def test_inspect_field_surat_jalan_image_without_vision_reports_error(tmp_path, monkeypatch):
     import alfa.swarm.llm_client as lc
     monkeypatch.setattr(lc, "get_agent_api_client", lambda a: ("gemini", "", "", None, None))
     # Buat file dummy PNG
@@ -477,11 +477,12 @@ def test_inspect_field_surat_jalan_image_valid(tmp_path, monkeypatch):
     dummy_png.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82")
 
     res = inspect_field_surat_jalan_image(str(dummy_png), cluster_hint="Lahat")
-    assert res["status"] == "success"
-    assert "document_number" in res
-    assert "items" in res
-    assert "total_poles" in res
-    assert res["cluster"] == "Lahat"
+    # Tanpa Vision AI yang benar-benar membaca gambar, tidak boleh ada data fabrikasi.
+    assert res["status"] == "error"
+    assert res["mode"] == "vision_unavailable"
+    assert "document_number" not in res
+    assert "items" not in res
+    assert "total_poles" not in res
 
 
 def test_dispatch_instant_material_anomaly_alert():

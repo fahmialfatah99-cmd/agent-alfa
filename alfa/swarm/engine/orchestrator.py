@@ -243,6 +243,7 @@ async def conduct_multi_agent_meeting(
     mode: str = "execute",
     target_folder: str = "",
     session_id: str | None = None,
+    resume_steps: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """
     Dual-mode: "plan" (diskusi round-table → konsensus + action plan, tanpa
@@ -251,6 +252,9 @@ async def conduct_multi_agent_meeting(
 
     Jika `target_folder` diisi (path lokal yang valid), SEMUA agen wajib
     mengedit di dalam folder tersebut.
+
+    ``resume_steps`` berisi hasil langkah dari checkpoint; langkah agen yang
+    terakhir PASS tidak dijalankan ulang.
     """
     from alfa.swarm import workspace_hygiene
 
@@ -267,6 +271,7 @@ async def conduct_multi_agent_meeting(
             mode=mode,
             target_folder=target_folder,
             session_id=session_id,
+            resume_steps=resume_steps,
         )
     except Exception:  # noqa: BLE001 - jalur rapat utama, error harus tertangkap
         _record_swarm_trace_safely(
@@ -300,6 +305,7 @@ async def _conduct_multi_agent_meeting_impl(
     mode: str = "execute",
     target_folder: str = "",
     session_id: str | None = None,
+    resume_steps: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     from alfa.swarm import workspace_hygiene
 
@@ -383,6 +389,67 @@ async def _conduct_multi_agent_meeting_impl(
             "action_plan": "",
         }
 
+    # Resume dari checkpoint: langkah agen yang terakhir PASS tidak diulang.
+    resumed_steps = [s for s in (resume_steps or []) if isinstance(s, dict)]
+    last_verification: dict[str, Any] = {}
+    for _step in resumed_steps:
+        _agent_name = _step.get("agent_name")
+        if _agent_name:
+            last_verification[str(_agent_name)] = _step.get("verification")
+    completed_names = {
+        name for name, verdict in last_verification.items() if verdict == "PASS"
+    }
+    if completed_names:
+        participants = [
+            p for p in participants if p["name"] not in completed_names
+        ]
+        log_live(
+            "RESUME",
+            f"⏭️ {len(completed_names)} agen sudah PASS di checkpoint — dilewati.",
+        )
+
+    if not participants and completed_names:
+        execution_steps: list[dict[str, Any]] = list(resumed_steps)
+        deliverables = [
+            s["deliverable_file"]
+            for s in execution_steps
+            if isinstance(s, dict) and s.get("deliverable_file")
+        ]
+        if _checkpoint_available():
+            try:
+                _swarm_checkpoint().mark_completed(
+                    session_id, deliverables=deliverables
+                )
+            except (OSError, ValueError, TypeError):
+                pass
+        log_live(
+            "DONE",
+            "🏁 Semua langkah checkpoint sudah PASS — tidak ada sisa eksekusi.",
+        )
+        return {
+            "status": "success",
+            "session_id": session_id,
+            "meeting_id": None,
+            "title": f"Swarm: {topic[:60]}",
+            "topic": topic,
+            "mode": mode,
+            "target_folder": _target_folder(),
+            "harvested_projects": {},
+            "participants": sorted(completed_names),
+            "dialogue_transcript": [],
+            "execution_results": execution_steps,
+            "consensus": (
+                f"✅ Semua {len(completed_names)} agen pada checkpoint sudah PASS; "
+                "tidak ada langkah tersisa untuk dijalankan."
+            ),
+            "action_plan": "",
+            "resumed": True,
+            "resumed_from_steps": len(resumed_steps),
+            "already_complete": True,
+        }
+
+    execution_steps = list(resumed_steps)
+
     if _checkpoint_available():
         try:
             _swarm_checkpoint().save(
@@ -390,8 +457,8 @@ async def _conduct_multi_agent_meeting_impl(
                 topic=topic,
                 mode=mode,
                 participants=participants,
-                steps=[],
-                steps_done=0,
+                steps=execution_steps,
+                steps_done=len(execution_steps),
                 status="running",
             )
         except (OSError, ValueError, TypeError):
@@ -399,7 +466,6 @@ async def _conduct_multi_agent_meeting_impl(
 
     dialogue_transcript = []
     history_summary: list[str] = []
-    execution_steps: list[dict[str, Any]] = []
 
     meeting_type_label = (
         "⚡ SWARM EKSEKUSI LANGSUNG"
@@ -632,8 +698,10 @@ async def _conduct_multi_agent_meeting_impl(
             )
 
     # Sentinel QA Loop
+    qa_status = "not_run"
+    zero_bug = False
     if (
-        mode == "execute"
+        mode in ("execute", "plan_and_execute")
         and not swarm_cancelled
         and not _cancel_requested()
         and execution_steps
@@ -663,7 +731,6 @@ async def _conduct_multi_agent_meeting_impl(
             )
         if qa_agent:
             fix_feedback = ""
-            zero_bug = False
             for qa_round in range(1, _max_qa_rounds() + 1):
                 if _cancel_requested():
                     break
@@ -726,6 +793,7 @@ async def _conduct_multi_agent_meeting_impl(
                 )
                 if qa_verdict_passed(qa_text):
                     zero_bug = True
+                    qa_status = "passed"
                     log_live(
                         "QA", f"✅ ZERO BUG terverifikasi pada putaran {qa_round}."
                     )
@@ -762,6 +830,7 @@ async def _conduct_multi_agent_meeting_impl(
                         f"[QA-FIX r{qa_round}] {fa['name']} -> {(fix_step.get('execution_summary') or '')[:150]}"
                     )
             if not zero_bug:
+                qa_status = "exhausted"
                 log_live(
                     "QA",
                     "⚠️ Batas putaran QA habis sebelum zero bug — status dilaporkan apa adanya.",
@@ -807,6 +876,14 @@ async def _conduct_multi_agent_meeting_impl(
         }
 
     out_dir = workspace_hygiene._get_swarm_output_dir()
+    qa_note = {
+        "passed": "QA PASS — nol bug terverifikasi.",
+        "exhausted": (
+            "QA BELUM PASS — batas putaran QA habis; perbaikan pada putaran "
+            "terakhir BELUM diverifikasi ulang. Jangan klaim nol bug."
+        ),
+        "not_run": "QA tidak dijalankan pada misi ini — hasil belum diverifikasi QA.",
+    }.get(qa_status, "Status QA tidak diketahui.")
     if mode in ["execute", "plan_and_execute"]:
         real_files = [
             s["deliverable_file"] for s in execution_steps if s.get("deliverable_file")
@@ -822,11 +899,13 @@ async def _conduct_multi_agent_meeting_impl(
             f"=== TARGET PERINTAH DARI USER ===\n{topic}\n\n"
             f"=== HASIL EKSEKUSI NYATA DARI TOOLS & SYSTEM ===\n{real_summaries}\n\n"
             f"File Output Tersimpan: {', '.join(real_files) if real_files else 'N/A'}\n\n"
+            f"=== STATUS QA (VERIFIKASI) ===\n{qa_note}\n\n"
             f"Sebagai kapten Swarm ({lead_agent['name']}), buatlah LAPORAN HASIL NYATA YANG LENGKAP & TO-THE-POINT:\n"
-            f"1. 🎯 STATUS EKSEKUSI: Jelaskan bahwa tugas SUDAH DIJALANKAN LANGSUNG OLEH TOOLS SISTEM (Bukan sekadar rencana).\n"
+            f"1. 🎯 STATUS EKSEKUSI: Jelaskan bahwa tugas SUDAH DIJALANKAN LANGSUNG OLEH TOOLS SISTEM (Bukan sekadar rencana). Bila STATUS QA belum PASS, nyatakan verifikasi belum tuntas.\n"
             f"2. 📊 HASIL NYATA & DATA: Tampilkan rangkuman data/angka konkret yang didapatkan dari eksekusi di atas.\n"
             f"3. 📁 FILE ARTIFAK SIAP PAKAI: Sebutkan file CSV/Python yang sudah tersimpan di `{out_dir}`.\n"
             f"4. 💡 KESIMPULAN / INSIGHT: Berikan insight praktis atas hasil data/kode tersebut.\n"
+            f"Jangan mengklaim 'tanpa bug' atau 'production-ready' bila STATUS QA belum PASS.\n"
             f"Gunakan gaya bicara santai, gaul, tegas, to-the-point!"
         )
     else:
@@ -934,6 +1013,12 @@ async def _conduct_multi_agent_meeting_impl(
         ],
         "dissent": vote_tally.get("dissent", []),
         "consensus_agreement": vote_tally.get("agreement", 0.0),
+        "qa_status": qa_status,
+        "qa_zero_bug": bool(zero_bug),
+        "verification_note": qa_note,
+        "resumed": bool(resumed_steps),
+        "resumed_from_steps": len(resumed_steps),
+        "resumed_agents_skipped": sorted(completed_names),
     }
 
     if mode not in ("execute", "plan_and_execute"):

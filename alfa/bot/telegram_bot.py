@@ -46,6 +46,7 @@ from alfa.bot.commands import (
     cron_command,
     dashboard_command,
     drive_command,
+    help_command,
     id_command,
     keys_command,
     lanjut_command,
@@ -397,7 +398,7 @@ def main():
     application.add_handler(CommandHandler("reset", clear_command))
     application.add_handler(CommandHandler("id", id_command))
     application.add_handler(CommandHandler("voice", voice_command))
-    application.add_handler(CommandHandler("help", start_command))
+    application.add_handler(CommandHandler("help", help_command))
 
     # Callback Query (Buttons)
     application.add_handler(

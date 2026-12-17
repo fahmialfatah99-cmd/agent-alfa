@@ -112,15 +112,17 @@ async def get_stats(request: Request):
                 "total_gb": round(disk.total / (1024**3), 1),
                 "free_gb": round(disk.free / (1024**3), 1),
             },
-            "battery": {
-                "percent": battery.percent if battery else 100,
-                "plugged": battery.power_plugged if battery else True,
-                "status": (
-                    "Charging ⚡"
-                    if (battery and battery.power_plugged)
-                    else "Discharging 🔋"
-                ),
-            },
+            "battery": (
+                {
+                    "percent": battery.percent,
+                    "plugged": battery.power_plugged,
+                    "status": (
+                        "Charging ⚡" if battery.power_plugged else "Discharging 🔋"
+                    ),
+                }
+                if battery
+                else None
+            ),
             "services": {
                 "telegram_bot": tb_active,
                 "wa_sheets_bot": wa_active,

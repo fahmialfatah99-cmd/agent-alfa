@@ -47,16 +47,20 @@ def _ytdlp() -> str | None:
     return _which(["yt-dlp"])
 
 
-# Client pemutar YouTube. Client bawaan (android_vr) dibalas 403 oleh googlevideo,
-# sedangkan client 'android' masih menerima unduhan — jadi dicoba lebih dulu,
-# baru jatuh ke konfigurasi bawaan yt-dlp bila gagal.
-_PLAYER_CLIENT = os.getenv("ALFA_YT_PLAYER_CLIENT", "android").strip()
+# Client pemutar YouTube. Default: biarkan yt-dlp memilih client yang sehat —
+# client 'android' lama sudah tidak menyediakan format audio (Requested format
+# is not available). Override lewat ALFA_YT_PLAYER_CLIENT bila perlu.
+_PLAYER_CLIENT = os.getenv("ALFA_YT_PLAYER_CLIENT", "").strip()
 
 
 def _client_args() -> list[str]:
-    if not _PLAYER_CLIENT:
+    # Baca env secara dinamis agar override ALFA_YT_PLAYER_CLIENT tetap berlaku
+    # walau diubah setelah modul diimpor; fallback ke nilai modul (dipakai tes).
+    env_client = os.getenv("ALFA_YT_PLAYER_CLIENT")
+    client = (env_client if env_client is not None else _PLAYER_CLIENT).strip()
+    if not client:
         return []
-    return ["--extractor-args", f"youtube:player_client={_PLAYER_CLIENT}"]
+    return ["--extractor-args", f"youtube:player_client={client}"]
 
 
 def _run_ytdlp(args: list[str], timeout: int) -> subprocess.CompletedProcess:

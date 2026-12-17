@@ -392,6 +392,7 @@ def wa_clear_history(
         clear_read_state: True = reset riwayat status baca di SQLite (wa_read_messages).
     """
     results: dict[str, Any] = {"status": "success", "cleared_targets": []}
+    # Status akhir ditentukan setelah semua operasi selesai (success/partial/error).
 
     # 1. Clear incoming buffer via WA API
     try:
@@ -436,7 +437,31 @@ def wa_clear_history(
         except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError, sqlite3.Error) as e:
             results["read_state_error"] = str(e)
 
-    results["message"] = "Riwayat pesan WhatsApp berhasil dibersihkan/dikosongkan."
+    errors = [
+        str(results[k])
+        for k in ("archive_error", "read_state_error")
+        if results.get(k)
+    ]
+    cleared_targets = results.get("cleared_targets") or []
+    if not cleared_targets:
+        results["status"] = "error"
+        if errors:
+            results["message"] = (
+                "Gagal membersihkan riwayat pesan WhatsApp: " + "; ".join(errors)
+            )
+        else:
+            results["message"] = (
+                "Tidak ada target riwayat WhatsApp yang berhasil dibersihkan."
+            )
+    elif errors:
+        results["status"] = "partial"
+        results["message"] = (
+            "Sebagian riwayat WhatsApp dibersihkan, tetapi ada kegagalan: "
+            + "; ".join(errors)
+        )
+    else:
+        results["status"] = "success"
+        results["message"] = "Riwayat pesan WhatsApp berhasil dibersihkan/dikosongkan."
     return results
 
 @register_tool(category="system")

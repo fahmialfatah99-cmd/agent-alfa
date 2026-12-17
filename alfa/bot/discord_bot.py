@@ -474,6 +474,8 @@ def main() -> None:
 
     @tree.command(name="tanya", description="Tanya agen ALFA (memori bersama Telegram)", guild=_guild)
     async def _slash_tanya(interaction, pesan: str):
+        if not await _owner_only(interaction):
+            return
         await interaction.response.defer(thinking=True)
         reply = await _run_single(pesan, _tg_owner_uid())
         for part in _split(reply)[:4]:
@@ -491,6 +493,8 @@ def main() -> None:
 
     @tree.command(name="misi", description="Riwayat & status misi swarm", guild=_guild)
     async def _slash_misi(interaction):
+        if not await _owner_only(interaction):
+            return
         import glob as _g
         import json as _j
         import os as _o
@@ -544,6 +548,8 @@ def main() -> None:
 
     @tree.command(name="situs", description="Galeri situs hasil kerja agent", guild=_guild)
     async def _slash_situs(interaction):
+        if not await _owner_only(interaction):
+            return
         from alfa.tools import serve_site
 
         rows = serve_site(action="status").get("sites", []) or []
@@ -805,6 +811,9 @@ def main() -> None:
                         "• `!join` → mode Jarvis (dengar+jawab suara) • `!leave` → berhenti"
                     )
                 else:
+                    if not is_owner:
+                        await msg.reply("🔒 Khusus owner.")
+                        return
                     if msg.guild is None or client.user in msg.mentions:
                         reply = await _run_single(
                             "[Obrolan Discord — JANGAN panggil play_youtube_music/open_url_in_system_browser/"

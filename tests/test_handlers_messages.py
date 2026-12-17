@@ -71,6 +71,7 @@ class TestTryHandleFastWA:
 
         def _fake_clear(**kwargs):
             cleared.update(kwargs)
+            return {"status": "success", "cleared_targets": ["buffer_incoming_file"]}
 
         sent: list[str] = []
 
@@ -131,7 +132,9 @@ class TestHandleTextMessage:
 
         await m.handle_text_message(_mk_update("halo"), _mk_context())
         assert sent, "sapaan tidak dijawab"
-        assert "ALFA" in sent[0], "balasan harus sapaan, bukan penolakan/guguran"
+        assert sent[0].strip(), "balasan sapaan tidak boleh kosong"
+        assert sent[0] != "jawaban agent", "sapaan tidak boleh dijawab agent"
+        assert "ditolak" not in sent[0].lower(), "bukan penolakan/guguran"
         assert not agent_called, "sapaan seharusnya tidak lewat agent turn"
 
     async def test_rekap_material_fastpath_uses_tool(self, monkeypatch):

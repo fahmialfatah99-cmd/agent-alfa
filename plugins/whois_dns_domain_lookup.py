@@ -12,25 +12,82 @@ def whois_dns_domain_lookup(domain: str) -> dict:
     Args:
         domain: Nama domain atau hostname (contoh: 'google.com', 'github.com').
     """
+    import shutil
     import socket
     import ssl
+    import subprocess
     import urllib.request
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     clean_domain = (
         domain.replace("https://", "").replace("http://", "").split("/")[0].strip()
     )
     results = {"domain": clean_domain}
+    any_success = False
 
     # 1. IP Resolution
     try:
         ip_list = socket.gethostbyname_ex(clean_domain)[2]
         results["ip_addresses"] = ip_list
+        if ip_list:
+            any_success = True
     except Exception as e:
         results["ip_addresses"] = []
         results["ip_error"] = str(e)
 
-    # 2. SSL Certificate Details & Expiration
+    # 2. DNS Records (A, AAAA, MX, NS, TXT) via dig CLI bila tersedia
+    dns_records = {}
+    if shutil.which("dig"):
+        for rtype in ("A", "AAAA", "MX", "NS", "TXT"):
+            try:
+                proc = subprocess.run(
+                    ["dig", "+short", clean_domain, rtype],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+                if proc.returncode == 0:
+                    dns_records[rtype] = [
+                        ln.strip() for ln in proc.stdout.splitlines() if ln.strip()
+                    ]
+                else:
+                    dns_records[rtype] = []
+                    results.setdefault("dns_errors", {})[rtype] = (
+                        (proc.stderr or "").strip()[:160] or f"rc={proc.returncode}"
+                    )
+            except Exception as e:
+                dns_records[rtype] = []
+                results.setdefault("dns_errors", {})[rtype] = str(e)
+        results["dns_records"] = dns_records
+        if any(dns_records.values()):
+            any_success = True
+    else:
+        results["dns_records"] = dns_records
+        results["dns_error"] = "dig CLI tidak tersedia; hanya resolusi A via socket."
+
+    # 3. WHOIS (via CLI bila tersedia; tidak dipalsukan bila absen)
+    whois_bin = shutil.which("whois")
+    if whois_bin:
+        try:
+            proc = subprocess.run(
+                [whois_bin, clean_domain],
+                capture_output=True,
+                text=True,
+                timeout=8,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                results["whois_info"] = proc.stdout.strip()[:4000]
+                any_success = True
+            else:
+                results["whois_error"] = (
+                    (proc.stderr or "").strip()[:200] or f"rc={proc.returncode}"
+                )
+        except Exception as e:
+            results["whois_error"] = str(e)
+    else:
+        results["whois_error"] = "whois CLI tidak tersedia di sistem."
+
+    # 4. SSL Certificate Details & Expiration
     try:
         ctx = ssl.create_default_context()
         with ctx.wrap_socket(socket.socket(), server_hostname=clean_domain) as s:
@@ -40,8 +97,10 @@ def whois_dns_domain_lookup(domain: str) -> dict:
 
             not_after_str = cert.get("notAfter", "")
             if not_after_str:
-                expire_dt = datetime.strptime(not_after_str, "%b %d %H:%M:%S %Y %Z")
-                days_left = (expire_dt - datetime.utcnow()).days
+                expire_dt = datetime.strptime(
+                    not_after_str, "%b %d %H:%M:%S %Y %Z"
+                ).replace(tzinfo=UTC)
+                days_left = (expire_dt - datetime.now(UTC)).days
             else:
                 days_left = None
 
@@ -55,10 +114,11 @@ def whois_dns_domain_lookup(domain: str) -> dict:
                 "issuer_org": issuer.get("organizationName", "Unknown"),
                 "common_name": subject.get("commonName", clean_domain),
             }
+            any_success = True
     except Exception as ssl_err:
         results["ssl_info"] = {"valid": False, "error": str(ssl_err)}
 
-    # 3. HTTP Headers & Status Code
+    # 5. HTTP Headers & Status Code
     try:
         req = urllib.request.Request(
             f"https://{clean_domain}", headers={"User-Agent": "ALFA-DomainAudit/1.0"}
@@ -70,8 +130,13 @@ def whois_dns_domain_lookup(domain: str) -> dict:
             results["content_type"] = headers.get(
                 "Content-Type", headers.get("content-type", "")
             )
+            any_success = True
     except Exception as http_err:
         results["http_error"] = str(http_err)
 
-    results["status"] = "success"
+    results["status"] = "success" if any_success else "error"
+    if not any_success:
+        results["message"] = (
+            f"Semua lookup untuk domain '{clean_domain}' gagal (DNS, SSL, HTTP)."
+        )
     return results

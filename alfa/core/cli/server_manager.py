@@ -7,6 +7,7 @@ when the CLI is launched.
 
 from __future__ import annotations
 
+import os
 import shutil
 import socket
 import subprocess
@@ -28,7 +29,56 @@ _SRV_ERR = (
     TypeError,
     IndexError,
     KeyError,
+    AttributeError,
 )
+
+DASHBOARD_PORT = 8080
+DASHBOARD_MODULE = "alfa.dashboard.app"
+BOT_MODULE = "alfa.bot.telegram_bot"
+DASHBOARD_UNIT = "alfa-dashboard.service"
+BOT_UNIT = "telegram-ai-bot.service"
+
+
+def _unit_file_exists(unit: str) -> bool:
+    """True bila unit systemd user untuk layanan ini terpasang."""
+    return (Path.home() / ".config" / "systemd" / "user" / unit).exists()
+
+
+def _systemctl(*args: str) -> tuple[bool, str]:
+    """Jalankan systemctl --user; kembalikan (sukses, output)."""
+    if not shutil.which("systemctl"):
+        return False, "systemctl tidak tersedia"
+    try:
+        res = subprocess.run(
+            ["systemctl", "--user", *args],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        output = (getattr(res, "stdout", "") or getattr(res, "stderr", "") or "").strip()
+        return res.returncode == 0, output
+    except _SRV_ERR as exc:
+        return False, str(exc)
+
+
+def _unit_is_active(unit: str) -> bool:
+    if not _unit_file_exists(unit):
+        return False
+    ok, output = _systemctl("is-active", unit)
+    return ok and output.strip() == "active"
+
+
+def _pids_matching(pattern: str) -> list[str]:
+    """PID proses yang command line-nya cocok dengan pattern (pgrep -f)."""
+    try:
+        res = subprocess.run(
+            ["pgrep", "-f", pattern], capture_output=True, text=True
+        )
+        if res.returncode == 0 and (getattr(res, "stdout", "") or "").strip():
+            return (res.stdout or "").split()
+    except _SRV_ERR:
+        pass
+    return []
 
 
 def get_repo_root() -> Path:
@@ -36,7 +86,7 @@ def get_repo_root() -> Path:
     # From alfa/core/cli/server_manager.py -> parents[3] is repository root
     try:
         p = Path(__file__).resolve().parents[3]
-        if (p / "web_dashboard.py").exists():
+        if (p / "alfa" / "bot" / "telegram_bot.py").exists():
             return p
     except _SRV_ERR:
         pass
@@ -46,7 +96,7 @@ def get_repo_root() -> Path:
         Path.home() / "agent alfa",
     ]
     for c in candidates:
-        if (c / "web_dashboard.py").exists():
+        if (c / "alfa" / "bot" / "telegram_bot.py").exists():
             return c
     return Path.cwd()
 
@@ -82,19 +132,35 @@ def check_http_health(url: str, timeout: float = 1.2) -> bool:
 def start_dashboard_server(
     repo_root: Path | None = None, wait_timeout: float = 5.0
 ) -> tuple[bool, str]:
-    """Start the ALFA Web Command Center (FastAPI & Swarm on port 8080) in background."""
+    """Start the ALFA Web Command Center (FastAPI on port 8080) in background."""
     root = repo_root or get_repo_root()
-    health_url = "http://127.0.0.1:8080/health"
+    health_url = f"http://127.0.0.1:{DASHBOARD_PORT}/health"
 
     # 1. Already running
     if check_http_health(health_url):
-        return True, "http://localhost:8080 (Aktif)"
+        return True, f"http://localhost:{DASHBOARD_PORT} (Aktif)"
+
+    module_path = root / "alfa" / "dashboard" / "app.py"
+    if not module_path.exists():
+        return False, f"Modul {DASHBOARD_MODULE} tidak ditemukan di {root}."
+
+    # 2. Prefer the installed systemd user unit when available.
+    if _unit_file_exists(DASHBOARD_UNIT):
+        ok, output = _systemctl("start", DASHBOARD_UNIT)
+        if ok:
+            start_time = time.time()
+            while time.time() - start_time < wait_timeout:
+                if check_http_health(health_url):
+                    return True, f"http://localhost:{DASHBOARD_PORT} (Dinyalakan via systemd)"
+                time.sleep(0.4)
+            return (
+                False,
+                "Unit dashboard dinyalakan tetapi health check belum merespons "
+                "(cek journalctl --user -u alfa-dashboard.service).",
+            )
+        return False, f"Gagal menyalakan unit {DASHBOARD_UNIT}: {output}"
 
     py_bin = get_venv_python(root)
-    dash_script = root / "web_dashboard.py"
-    if not dash_script.exists():
-        return False, f"File {dash_script} tidak ditemukan."
-
     log_dir = Path.home() / ".alfa" / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / "dashboard.log"
@@ -103,8 +169,9 @@ def start_dashboard_server(
         with open(log_file, "a", encoding="utf-8") as out:
             out.write(f"\n--- ALFA Web Dashboard Started at {time.ctime()} ---\n")
             subprocess.Popen(
-                [py_bin, str(dash_script)],
+                [py_bin, "-m", DASHBOARD_MODULE],
                 cwd=str(root),
+                env={**os.environ, "DASHBOARD_PORT": str(DASHBOARD_PORT)},
                 stdout=out,
                 stderr=out,
                 start_new_session=True,
@@ -114,11 +181,11 @@ def start_dashboard_server(
         start_time = time.time()
         while time.time() - start_time < wait_timeout:
             if check_http_health(health_url):
-                return True, "http://localhost:8080 (Berhasil Dinyalakan Otomatis)"
+                return True, f"http://localhost:{DASHBOARD_PORT} (Berhasil Dinyalakan Otomatis)"
             time.sleep(0.4)
 
         if check_http_health(health_url):
-            return True, "http://localhost:8080"
+            return True, f"http://localhost:{DASHBOARD_PORT}"
         return (
             False,
             "Server dinyalakan namun melebihi batas waktu inisialisasi (cek ~/.alfa/logs/dashboard.log)",
@@ -154,19 +221,25 @@ def start_telegram_bot(repo_root: Path | None = None) -> tuple[bool, str]:
     if not token or token == "your_telegram_bot_token_here":
         return False, "Token belum disetel di .env (Opsional)"
 
-    # Check if bot process is already running
-    try:
-        res = subprocess.run(["pgrep", "-f", "bot.py"], capture_output=True, text=True)
-        if res.returncode == 0 and res.stdout.strip():
-            return True, "Aktif di latar belakang"
-    except _SRV_ERR:
-        pass
+    # Check if bot process is already running (module invocation)
+    pids = _pids_matching(BOT_MODULE)
+    if pids:
+        return True, f"Aktif di latar belakang (PID: {pids[0]})"
+    if _unit_is_active(BOT_UNIT):
+        return True, f"Aktif via systemd ({BOT_UNIT})"
+
+    # Prefer the installed systemd user unit when available.
+    if _unit_file_exists(BOT_UNIT):
+        ok, output = _systemctl("start", BOT_UNIT)
+        if ok and _unit_is_active(BOT_UNIT):
+            return True, f"Berhasil dinyalakan via systemd ({BOT_UNIT})"
+        return False, f"Gagal menyalakan unit {BOT_UNIT}: {output}"
+
+    module_path = root / "alfa" / "bot" / "telegram_bot.py"
+    if not module_path.exists():
+        return False, f"Modul {BOT_MODULE} tidak ditemukan di {root}"
 
     py_bin = get_venv_python(root)
-    bot_script = root / "bot.py"
-    if not bot_script.exists():
-        return False, "bot.py tidak ditemukan"
-
     log_dir = Path.home() / ".alfa" / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / "bot.log"
@@ -175,8 +248,9 @@ def start_telegram_bot(repo_root: Path | None = None) -> tuple[bool, str]:
         with open(log_file, "a", encoding="utf-8") as out:
             out.write(f"\n--- ALFA Telegram Bot Started at {time.ctime()} ---\n")
             subprocess.Popen(
-                [py_bin, str(bot_script)],
+                [py_bin, "-m", BOT_MODULE],
                 cwd=str(root),
+                env={**os.environ, "PYTHONPATH": str(root)},
                 stdout=out,
                 stderr=out,
                 start_new_session=True,
@@ -223,13 +297,13 @@ def get_servers_status() -> dict[str, Any]:
 
     bot_ok = False
     bot_msg = "Offline"
-    try:
-        res = subprocess.run(["pgrep", "-f", "bot.py"], capture_output=True, text=True)
-        if res.returncode == 0 and res.stdout.strip():
-            bot_ok = True
-            bot_msg = f"Aktif di latar belakang (PID: {res.stdout.split()[0]})"
-    except _SRV_ERR:
-        pass
+    pids = _pids_matching(BOT_MODULE)
+    if pids:
+        bot_ok = True
+        bot_msg = f"Aktif di latar belakang (PID: {pids[0]})"
+    elif _unit_is_active(BOT_UNIT):
+        bot_ok = True
+        bot_msg = f"Aktif via systemd ({BOT_UNIT})"
 
     return {
         "dashboard": {
@@ -242,26 +316,26 @@ def get_servers_status() -> dict[str, Any]:
     }
 
 
-def stop_all_servers() -> dict[str, bool]:
-    """Gracefully stop background ALFA servers."""
-    results = {}
-    # Stop web dashboard
+def _stop_service(unit: str, pattern: str) -> bool:
+    """Stop a service via systemd when installed, else fall back to pkill."""
+    if _unit_is_active(unit):
+        ok, _ = _systemctl("stop", unit)
+        return ok
     try:
         res = subprocess.run(
-            ["pkill", "-f", "web_dashboard.py"], capture_output=True, text=True
+            ["pkill", "-f", pattern], capture_output=True, text=True
         )
-        results["dashboard"] = res.returncode == 0
+        return res.returncode == 0
     except _SRV_ERR:
-        results["dashboard"] = False
+        return False
 
-    # Stop telegram bot
-    try:
-        res = subprocess.run(["pkill", "-f", "bot.py"], capture_output=True, text=True)
-        results["bot"] = res.returncode == 0
-    except _SRV_ERR:
-        results["bot"] = False
 
-    return results
+def stop_all_servers() -> dict[str, bool]:
+    """Gracefully stop background ALFA servers (dashboard & Telegram bot only)."""
+    return {
+        "dashboard": _stop_service(DASHBOARD_UNIT, DASHBOARD_MODULE),
+        "bot": _stop_service(BOT_UNIT, BOT_MODULE),
+    }
 
 
 def auto_start_all_servers(verbose: bool = True) -> dict[str, Any]:

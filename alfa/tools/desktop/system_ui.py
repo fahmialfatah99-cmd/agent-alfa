@@ -2,6 +2,7 @@
 
 import logging
 import os
+import shutil
 import subprocess
 import sys
 from typing import Any
@@ -9,6 +10,18 @@ from typing import Any
 from alfa.tools.registry import register_tool
 
 logger = logging.getLogger("AgentTools.Desktop")
+
+_UI_ERR = (
+    TypeError,
+    ValueError,
+    KeyError,
+    IndexError,
+    AttributeError,
+    RuntimeError,
+    OSError,
+    ArithmeticError,
+    UnicodeError,
+)
 
 
 def read_clipboard() -> dict[str, Any]:
@@ -23,21 +36,45 @@ def read_clipboard() -> dict[str, Any]:
                 text=True,
                 timeout=5,
             )
+            if res.returncode != 0:
+                detail = (res.stderr or "").strip()[:200]
+                return {
+                    "status": "error",
+                    "message": f"Gagal membaca clipboard: {detail or f'rc={res.returncode}'}",
+                }
             content = (res.stdout or "").strip()
-        else:
-            # Try Wayland wl-paste
+            if content:
+                return {"status": "success", "clipboard_content": content[:5000]}
+            return {"status": "success", "clipboard_content": "(Clipboard kosong)"}
+
+        candidates = [
+            ["wl-paste"],
+            ["xclip", "-selection", "clipboard", "-o"],
+            ["xsel", "--clipboard", "--output"],
+        ]
+        errors: list[str] = []
+        for cmd in candidates:
+            if shutil.which(cmd[0]) is None:
+                errors.append(f"{cmd[0]} tidak ditemukan")
+                continue
             res = subprocess.run(
-                "wl-paste 2>/dev/null || xclip -selection clipboard -o 2>/dev/null || xsel --clipboard --output 2>/dev/null",
-                shell=True,  # nosec B602 - fixed clipboard fallback pipeline
+                cmd,
                 capture_output=True,
                 text=True,
                 timeout=3,
             )
-            content = res.stdout.strip()
-        if content:
-            return {"status": "success", "clipboard_content": content[:5000]}
-        return {"status": "success", "clipboard_content": "(Clipboard kosong)"}
-    except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError) as e:
+            if res.returncode == 0:
+                content = (res.stdout or "").strip()
+                if content:
+                    return {"status": "success", "clipboard_content": content[:5000]}
+                return {"status": "success", "clipboard_content": "(Clipboard kosong)"}
+            detail = (res.stderr or res.stdout or "").strip()[:120]
+            errors.append(f"{cmd[0]} rc={res.returncode}{': ' + detail if detail else ''}")
+        return {
+            "status": "error",
+            "message": "Gagal membaca clipboard: " + ("; ".join(errors) or "tidak ada tool clipboard"),
+        }
+    except _UI_ERR as e:
         return {"status": "error", "message": str(e)}
 
 
@@ -76,17 +113,26 @@ def write_to_clipboard(text: str) -> dict[str, Any]:
                 "message": f"Set-Clipboard gagal: {(res.stderr or '')[:200]}",
             }
         proc = subprocess.Popen(
-            "wl-copy 2>/dev/null || xclip -selection clipboard 2>/dev/null",
+            "wl-copy || xclip -selection clipboard",
             shell=True,  # nosec B602 - fixed clipboard fallback pipeline
             stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             text=True,
         )
-        proc.communicate(input=text, timeout=3)
+        _, err = proc.communicate(input=text, timeout=5)
+        if proc.returncode != 0:
+            detail = (err or "").strip()[:200]
+            return {
+                "status": "error",
+                "message": f"Gagal menyalin ke clipboard (rc={proc.returncode})"
+                + (f": {detail}" if detail else "."),
+            }
         return {
             "status": "success",
             "message": f"Teks berhasil disalin ke clipboard ({len(text)} karakter). Siap di-paste (Ctrl+V).",
         }
-    except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError) as e:
+    except _UI_ERR as e:
         return {"status": "error", "message": str(e)}
 
 
@@ -106,7 +152,7 @@ def show_desktop_notification(
     try:
         if sys.platform == "darwin":  # macOS
             apple_script = f'display notification "{message}" with title "{title}"'
-            subprocess.run(
+            res = subprocess.run(
                 ["osascript", "-e", apple_script],
                 capture_output=True,
                 text=True,
@@ -120,14 +166,14 @@ def show_desktop_notification(
                 f"$notify.visible = $true;"
                 f"$notify.showballoontip(10, '{title}', '{message}', [system.windows.forms.tooltipicon]::None)"
             )
-            subprocess.run(
+            res = subprocess.run(
                 ["powershell", "-Command", ps_cmd],
                 capture_output=True,
                 text=True,
                 timeout=3,
             )
         else:  # Linux / Unix
-            subprocess.run(
+            res = subprocess.run(
                 [
                     "notify-send",
                     f"--urgency={urgency}",
@@ -139,9 +185,16 @@ def show_desktop_notification(
                 text=True,
                 timeout=3,
             )
+        if res.returncode != 0:
+            detail = (res.stderr or res.stdout or "").strip()[:200]
+            return {
+                "status": "error",
+                "message": f"Gagal menampilkan notifikasi desktop '{title}': "
+                + (detail or f"rc={res.returncode}"),
+            }
         return {
             "status": "success",
             "message": f"Notifikasi desktop '{title}' berhasil ditampilkan di layar.",
         }
-    except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError) as e:
+    except _UI_ERR as e:
         return {"status": "error", "message": str(e)}

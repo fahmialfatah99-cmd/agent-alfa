@@ -69,25 +69,43 @@ def crypto_forex_live_rates(
         with urllib.request.urlopen(req2, timeout=6) as resp2:  # nosec B310 - fixed open.er-api.com host
             fd = json.loads(resp2.read().decode())
             rates = fd.get("rates", {})
-            usd_idr = rates.get("IDR", 16200.0)
-            forex_data = {
-                "USD_IDR": round(usd_idr, 2),
-                "EUR_IDR": (
-                    round(usd_idr / rates.get("EUR", 1.0), 2) if rates.get("EUR") else 0
-                ),
-                "SGD_IDR": (
-                    round(usd_idr / rates.get("SGD", 1.0), 2) if rates.get("SGD") else 0
-                ),
-                "JPY_IDR": (
-                    round(usd_idr / rates.get("JPY", 1.0), 2) if rates.get("JPY") else 0
-                ),
-                "last_updated_utc": fd.get("time_last_update_utc", ""),
-            }
+            usd_idr = rates.get("IDR")
+            if not usd_idr:
+                forex_data["error"] = "Kurs IDR tidak tersedia pada respons API forex"
+            else:
+                forex_data = {
+                    "USD_IDR": round(usd_idr, 2),
+                    "EUR_IDR": (
+                        round(usd_idr / rates.get("EUR", 1.0), 2)
+                        if rates.get("EUR")
+                        else 0
+                    ),
+                    "SGD_IDR": (
+                        round(usd_idr / rates.get("SGD", 1.0), 2)
+                        if rates.get("SGD")
+                        else 0
+                    ),
+                    "JPY_IDR": (
+                        round(usd_idr / rates.get("JPY", 1.0), 2)
+                        if rates.get("JPY")
+                        else 0
+                    ),
+                    "last_updated_utc": fd.get("time_last_update_utc", ""),
+                }
     except Exception as e:
         forex_data["error"] = f"Forex API query failed: {str(e)}"
 
+    crypto_failed = "error" in crypto_data
+    forex_failed = "error" in forex_data
+    if crypto_failed and forex_failed:
+        status = "error"
+    elif crypto_failed or forex_failed:
+        status = "partial"
+    else:
+        status = "success"
+
     return {
-        "status": "success",
+        "status": status,
         "crypto_prices": crypto_data,
         "forex_rates_idr": forex_data,
     }

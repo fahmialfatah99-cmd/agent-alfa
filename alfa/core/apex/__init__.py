@@ -322,31 +322,105 @@ def rea_clone_and_build_app(
 
     rule_summary = rea_res.get("synthesized_rule", "Extracted via REA Engine")
     if not custom_frontend_html.strip():
-        custom_frontend_html = f"""<!DOCTYPE html>
+        import html as _html
+
+        safe_title = _html.escape(eff_title)
+        safe_target = _html.escape(str(target_file_path))
+        safe_rule = _html.escape(str(rule_summary))
+        # Default scaffold harus fungsional nyata (zero-mockup): simpan parameter
+        # ke localStorage, impor file lokal via FileReader, dan kelola daftar item.
+        template = """<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>{eff_title}</title>
+    <title>__TITLE__</title>
     <style>
-        body {{ font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 2rem; }}
-        .card {{ background: #1e293b; border-radius: 12px; padding: 1.5rem; max-width: 800px; margin: 0 auto; border: 1px solid #334155; }}
-        pre {{ background: #020617; padding: 1rem; border-radius: 8px; overflow-x: auto; color: #38bdf8; }}
-        button {{ background: #0ea5e9; color: white; border: none; padding: 0.6rem 1.2rem; border-radius: 6px; cursor: pointer; font-weight: 600; }}
+        body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 2rem; }
+        .card { background: #1e293b; border-radius: 12px; padding: 1.5rem; max-width: 800px; margin: 0 auto; border: 1px solid #334155; }
+        pre { background: #020617; padding: 1rem; border-radius: 8px; overflow-x: auto; color: #38bdf8; white-space: pre-wrap; }
+        input[type="text"] { padding: 0.5rem; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: white; min-width: 16rem; }
+        button { background: #0ea5e9; color: white; border: none; padding: 0.6rem 1.2rem; border-radius: 6px; cursor: pointer; font-weight: 600; }
+        #param-list li { margin: 0.4rem 0; }
+        .file-row { margin-top: 1rem; font-size: 0.9rem; }
     </style>
 </head>
 <body>
     <div class="card">
-        <h1>⚡ {eff_title}</h1>
-        <p>Dibangun otomatis oleh <strong>ALFA OS REA + Software Factory</strong> dari target: <code>{target_file_path}</code></p>
+        <h1>⚡ __TITLE__</h1>
+        <p>Dibangun otomatis oleh <strong>ALFA OS REA + Software Factory</strong> dari target: <code>__TARGET__</code></p>
         <h3>📐 Arsitektur Hasil Bedah REA:</h3>
-        <pre>{rule_summary}</pre>
-        <form id="action-form" onsubmit="event.preventDefault(); alert('Eksekusi modul aktif!');">
-            <input type="text" placeholder="Input parameter..." style="padding:0.5rem;border-radius:6px;border:1px solid #475569;background:#0f172a;color:white;" />
-            <button type="submit">Jalankan Modul</button>
+        <pre>__RULE__</pre>
+        <form id="action-form">
+            <input id="param-input" type="text" placeholder="Tambah parameter / catatan..." />
+            <button type="submit">Simpan Parameter</button>
         </form>
+        <label class="file-row">Impor file teks lokal: <input id="file-input" type="file" accept="text/*,.json,.md,.txt,.js,.py,.html" /></label>
+        <ul id="param-list"></ul>
     </div>
+    <script>
+    (function () {
+        const STORAGE_KEY = 'alfa-rea-clone-parameters';
+        const form = document.getElementById('action-form');
+        const input = document.getElementById('param-input');
+        const list = document.getElementById('param-list');
+        const fileInput = document.getElementById('file-input');
+        function load() {
+            try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+            catch (e) { return []; }
+        }
+        function save(items) { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); }
+        function render() {
+            const items = load();
+            list.innerHTML = '';
+            items.forEach(function (item, idx) {
+                const li = document.createElement('li');
+                li.textContent = String(item);
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.textContent = 'Hapus';
+                del.addEventListener('click', function () {
+                    const next = load();
+                    next.splice(idx, 1);
+                    save(next);
+                    render();
+                });
+                li.appendChild(document.createTextNode(' '));
+                li.appendChild(del);
+                list.appendChild(li);
+            });
+        }
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            const value = input.value.trim();
+            if (!value) return;
+            const items = load();
+            items.push(value);
+            save(items);
+            input.value = '';
+            render();
+        });
+        fileInput.addEventListener('change', function () {
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function () {
+                const items = load();
+                items.push('File: ' + file.name + ' | ' + String(reader.result || '').slice(0, 300));
+                save(items);
+                render();
+            };
+            reader.readAsText(file);
+        });
+        render();
+    })();
+    </script>
 </body>
 </html>"""
+        custom_frontend_html = (
+            template.replace("__TITLE__", safe_title)
+            .replace("__TARGET__", safe_target)
+            .replace("__RULE__", safe_rule)
+        )
 
     build_res = build_and_verify_fullstack_app(
         app_slug=app_slug,

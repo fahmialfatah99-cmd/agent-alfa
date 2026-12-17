@@ -132,6 +132,16 @@ async def update_cron_job_after_run(job_id: int, interval_minutes: int):
         await db.commit()
 
 
+async def disable_cron_job(job_id: int):
+    """Deactivate a recurring cron job that cannot run (e.g. missing chat_id)."""
+    async with aiosqlite.connect(_get_db_path()) as db:
+        await db.execute(
+            "UPDATE scheduled_cron_jobs SET is_active = 0 WHERE id = ?",
+            (job_id,),
+        )
+        await db.commit()
+
+
 # --- Subagent Task Storage ---
 def save_subagent_task_sync(
     task_id: str, user_id: int, chat_id: int, role: str, description: str

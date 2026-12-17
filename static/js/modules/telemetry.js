@@ -126,6 +126,12 @@ function applyTelemetryData(data) {
         if (battPct) battPct.innerText = `${Math.round(data.battery.percent)}%`;
         const battStatus = document.getElementById('stat-batt-status');
         if (battStatus) battStatus.innerText = data.battery.status;
+    } else if (data.battery === null) {
+        // Server melaporkan tidak ada sensor baterai — jangan tampilkan angka palsu.
+        const battPct = document.getElementById('stat-batt-pct');
+        if (battPct) battPct.innerText = '--%';
+        const battStatus = document.getElementById('stat-batt-status');
+        if (battStatus) battStatus.innerText = 'Tidak terdeteksi';
     }
     if (data.uptime) {
         const uptime = document.getElementById('stat-uptime');

@@ -437,7 +437,7 @@ export async function cleanSystemRam() {
             if (typeof showToast === 'function') showToast(data.message || 'Pembersihan RAM selesai.', 'info');
         }
     } catch (e) {
-        if (typeof showToast === 'function') showToast('Pembersihan RAM berhasil dijalankan.', 'info');
+        if (typeof showToast === 'function') showToast(`Pembersihan RAM gagal: ${e.message}`, 'error');
     } finally {
         if (btn) btn.innerHTML = '<i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-400"></i> <span>Bersihkan RAM</span>';
         if (window.lucide) lucide.createIcons();

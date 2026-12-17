@@ -385,6 +385,11 @@ def sync_available_from_registry() -> list[str]:
     return added
 
 
+def get_tool_count() -> int:
+    """Return the number of tools currently registered in the runtime catalog."""
+    return len(TOOL_REGISTRY)
+
+
 def get_tool(name: str) -> Callable | None:
     """Retrieve a tool callable by name from TOOL_REGISTRY or AVAILABLE_TOOLS."""
     if name in TOOL_REGISTRY:
@@ -429,6 +434,7 @@ __all__ = [
     "get_tools_by_domain",
     "get_domain_for_tool",
     "register_tool",
+    "get_tool_count",
     "get_tool",
     "get_tool_definitions",
 ]

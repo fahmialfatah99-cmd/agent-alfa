@@ -86,8 +86,10 @@ def analyze_field_event_preemptively(
     event_text: str, cluster_hint: str = DEFAULT_CLUSTER
 ) -> dict[str, Any]:
     """
-    Causal & Predictive analysis of incoming field messages (WhatsApp / Telegram):
-    Detects potential logistics discrepancies before they corrupt the Master Ledger.
+    Heuristic rule-based anomaly scan of incoming field messages.
+
+    This is not a learned/predictive world model. It applies two explicit
+    regex/keyword rules and records matched anomalies for human review.
     """
     init_world_model_tables()
     if not event_text or not event_text.strip():
@@ -127,6 +129,11 @@ def analyze_field_event_preemptively(
 
     return {
         "status": "alert" if detected else "clean",
+        "analysis_mode": "heuristic_rules",
+        "limitations": [
+            "Only unquantified-return and large-pole-quantity rules are checked.",
+            "No learned model, forecasting, or causal inference is used.",
+        ],
         "cluster": cluster,
         "anomalies_detected": detected,
     }

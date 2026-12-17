@@ -320,7 +320,14 @@ def pdf_convert_to_images(
         out_prefix = os.path.join(target_dir, f"{base_name}_page")
 
         cmd = ["pdftoppm", "-png", "-r", str(dpi), exp_p, out_prefix]
-        subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()[:240]
+            return {
+                "status": "error",
+                "message": f"pdftoppm gagal mengonversi PDF (rc={proc.returncode})"
+                + (f": {detail}" if detail else "."),
+            }
 
         generated_images = [
             os.path.join(target_dir, f)
@@ -328,6 +335,13 @@ def pdf_convert_to_images(
             if f.startswith(f"{base_name}_page") and f.endswith(".png")
         ]
         generated_images.sort()
+        if not generated_images:
+            return {
+                "status": "error",
+                "message": f"Tidak ada halaman yang berhasil dirender dari '{pdf_path}'.",
+                "output_dir": target_dir,
+                "images": [],
+            }
 
         return {
             "status": "success",

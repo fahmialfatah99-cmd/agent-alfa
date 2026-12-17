@@ -5,6 +5,7 @@ import asyncio
 import io
 import logging
 import os
+import re
 import sqlite3
 import time
 
@@ -80,15 +81,37 @@ async def try_handle_fast_wa(update: Update, context: ContextTypes.DEFAULT_TYPE,
         return True
 
     # 2. Pembersihan / Reset Buffer WA
+    # Wajib token kata utuh "wa"/"whatsapp" agar kata seperti "riwayat"/"waktu"
+    # tidak memicu pembersihan riwayat WhatsApp tanpa sengaja.
+    tokens = re.findall(r"[a-z0-9]+", (user_text or "").lower())
     is_clear = (
-        any(k in norm for k in ("wa", "whatsapp"))
+        any(tok in ("wa", "whatsapp") for tok in tokens)
         and any(k in norm for k in ("hapus riwayat", "bersihkan riwayat", "reset riwayat", "hapus chat", "bersihkan chat", "hapus buffer", "clear"))
     )
     if is_clear:
         chat_id = update.effective_chat.id if update.effective_chat else 0
         from alfa import tools
-        tools.wa_clear_history(target="all", clear_archive=True, clear_read_state=True)
-        msg = "🗑️ **Riwayat pesan WhatsApp berhasil dibersihkan!**\nBuffer pesan masuk lokal dan arsip sudah dikosongkan."
+        clear_res = tools.wa_clear_history(
+            target="all", clear_archive=True, clear_read_state=True
+        )
+        clear_status = (
+            clear_res.get("status") if isinstance(clear_res, dict) else None
+        )
+        if clear_status == "success":
+            msg = "🗑️ **Riwayat pesan WhatsApp berhasil dibersihkan!**\nBuffer pesan masuk lokal dan arsip sudah dikosongkan."
+        else:
+            detail = ""
+            if isinstance(clear_res, dict):
+                detail = str(
+                    clear_res.get("message")
+                    or clear_res.get("archive_error")
+                    or clear_res.get("read_state_error")
+                    or ""
+                ).strip()
+            msg = (
+                "⚠️ **Pembersihan riwayat pesan WhatsApp tidak sepenuhnya berhasil.**"
+                + (f"\n{detail}" if detail else "")
+            )
         await safe_send_message(context, chat_id, msg)
         try:
             uid = update.effective_user.id if update.effective_user else 0

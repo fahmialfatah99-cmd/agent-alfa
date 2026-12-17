@@ -340,12 +340,12 @@ def run_batch_scrape(
         """,
             (
                 batch_id,
-                data.get("title", "N/A"),
-                data.get("price", "N/A"),
-                data.get("discount_price", "N/A"),
-                data.get("rating", 4.9),
-                data.get("sold_count", "1000+"),
-                data.get("shop_name", "Official Store"),
+                data.get("title") or "N/A",
+                data.get("price"),
+                data.get("discount_price"),
+                data.get("rating"),
+                data.get("sold_count"),
+                data.get("shop_name"),
                 data.get("platform", "General"),
                 data.get("product_url", item.get("url", "")),
                 data.get("image_url", ""),
@@ -418,8 +418,9 @@ def search_and_scrape_marketplace(
     query: str, platform: str = "shopee", max_items: int = 15
 ) -> dict[str, Any]:
     """
-    Cari dan scrape katalog produk real dari marketplace berdasarkan kata kunci.
-    Mengambil produk viral, harga, rating, dan link langsung.
+    Cari produk marketplace lewat web search snippet (bukan scrape katalog langsung).
+    Hanya field yang benar-benar ditemukan di snippet yang diisi; rating/terjual
+    tidak dikarang bila tidak tersedia.
     """
     from alfa import tools
 
@@ -441,9 +442,9 @@ def search_and_scrape_marketplace(
         snippet = r.get("snippet", "")
         link = r.get("link", "")
 
-        # Extract price from snippet if available
+        # Extract price from snippet only when it really exists.
         price_m = re.search(r"Rp\s?[\d\.,]+", snippet)
-        price_str = price_m.group(0) if price_m else "Rp 49.000 (Flash Sale)"
+        price_str = price_m.group(0) if price_m else None
 
         extracted_items.append(
             {
@@ -452,10 +453,21 @@ def search_and_scrape_marketplace(
                 "snippet": snippet,
                 "platform": platform,
                 "url": link,
-                "rating": 4.9,
-                "sold_count": "1.000+ Terjual",
+                "source": "web_search_snippet",
+                "data_quality": "snippet_only",
             }
         )
+
+    if not extracted_items:
+        return {
+            "status": "error",
+            "query": query,
+            "platform": platform,
+            "total_scraped": 0,
+            "products": [],
+            "message": "Tidak ada hasil web search yang bisa dipakai; tidak ada data produk yang difabrikasi.",
+            "scraped_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
 
     return {
         "status": "success",
@@ -463,5 +475,7 @@ def search_and_scrape_marketplace(
         "platform": platform,
         "total_scraped": len(extracted_items),
         "products": extracted_items,
+        "data_quality": "snippet_only",
+        "note": "Harga/rating/terjual hanya diisi bila benar-benar ditemukan di snippet; bukan scrape katalog langsung.",
         "scraped_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }

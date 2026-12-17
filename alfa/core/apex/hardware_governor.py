@@ -40,8 +40,8 @@ IMMUTABLE_PROTECTED_SERVICES: frozenset[str] = frozenset({
 _GOV_ERRORS = (psutil.Error, OSError, RuntimeError, ValueError, AttributeError)
 
 
-def read_cpu_temperature_celsius() -> float:
-    """Read physical CPU temperature from Linux sysfs thermal zones or psutil."""
+def read_cpu_temperature_celsius() -> float | None:
+    """Read physical CPU temperature; return None when no sensor is available."""
     if _HAS_RUST_ACCEL:
         try:
             telemetry = alfa_accel.read_host_hardware_telemetry()
@@ -79,7 +79,7 @@ def read_cpu_temperature_celsius() -> float:
     except _GOV_ERRORS:
         pass
 
-    return round(max_temp, 1) if max_temp > 0 else 45.0
+    return round(max_temp, 1) if max_temp > 0 else None
 
 
 def get_hardware_governor_state() -> dict[str, Any]:
@@ -93,6 +93,9 @@ def get_hardware_governor_state() -> dict[str, Any]:
     ram_used_pct: float | None = None
     ram_avail_mb: float | None = None
     temp_c: float | None = None
+    swap_used_pct: float | None = None
+    load_1m: float | None = None
+    load_5m: float | None = None
 
     if _HAS_RUST_ACCEL:
         try:
@@ -110,7 +113,7 @@ def get_hardware_governor_state() -> dict[str, Any]:
         try:
             cpu_pct = psutil.cpu_percent(interval=0.05)
         except _GOV_ERRORS:
-            cpu_pct = 10.0
+            cpu_pct = None
 
     if ram_used_pct is None or ram_avail_mb is None:
         try:
@@ -118,37 +121,44 @@ def get_hardware_governor_state() -> dict[str, Any]:
             ram_used_pct = vm.percent
             ram_avail_mb = round(vm.available / (1024 * 1024), 1)
         except _GOV_ERRORS:
-            ram_used_pct = 50.0
-            ram_avail_mb = 2048.0
+            ram_used_pct = None
+            ram_avail_mb = None
 
     try:
         sw = psutil.swap_memory()
         swap_used_pct = sw.percent
     except _GOV_ERRORS:
-        swap_used_pct = 0.0
+        swap_used_pct = None
 
     if temp_c is None:
         temp_c = read_cpu_temperature_celsius()
-    # Guard sensor: bila pembacaan temperatur gagal total (None), pakai default
-    # 0.0 agar comparison mode-matrix tidak melempar TypeError di runtime.
-    if temp_c is None:
-        temp_c = 0.0
-    load_1m, load_5m, _ = os.getloadavg() if hasattr(os, "getloadavg") else (0.5, 0.5, 0.5)
+    try:
+        load_1m, load_5m, _ = os.getloadavg()
+    except (AttributeError, OSError):
+        load_1m = None
+        load_5m = None
 
-    # Binding definite mypy 1.8 tidak menarrow melalui tuple-unpack di try/except;
-    # setelah titik ini semua telemetri dijamin non-None (Decision Matrix aman).
-    cpu_pct_f = cpu_pct if cpu_pct is not None else 10.0
-    temp_c_f = float(temp_c)
-    ram_used_f = ram_used_pct if ram_used_pct is not None else 50.0
-    ram_avail_f = ram_avail_mb if ram_avail_mb is not None else 2048.0
-
-    # Decision Matrix for Level 5+ Governor
-    if temp_c_f >= 78.0 or cpu_pct_f >= 80.0 or ram_avail_f < 450:
+    # Fail-closed: jangan mengarang telemetri. Bila data minimum tidak lengkap,
+    # tahan background jobs dan laporkan mode UNKNOWN.
+    if (
+        cpu_pct is None
+        or temp_c is None
+        or ram_used_pct is None
+        or ram_avail_mb is None
+    ):
+        mode = "UNKNOWN"
+        allow_dreaming = False
+        allow_heavy_synthesis = False
+        recommendation = (
+            "Telemetri hardware tidak lengkap; background dreaming/synthesis ditahan. "
+            "Tidak ada nilai sensor yang difabrikasi."
+        )
+    elif temp_c >= 78.0 or cpu_pct >= 80.0 or ram_avail_mb < 450:
         mode = "THERMAL_PROTECTION"
         allow_dreaming = False
         allow_heavy_synthesis = False
         recommendation = "Suhu/Beban tinggi: Background Dreaming ditunda, prioritas 100% pada respons interaktif."
-    elif temp_c_f >= 65.0 or cpu_pct_f >= 45.0 or ram_avail_f < 900:
+    elif temp_c >= 65.0 or cpu_pct >= 45.0 or ram_avail_mb < 900:
         mode = "BALANCED"
         allow_dreaming = True
         allow_heavy_synthesis = True
@@ -159,16 +169,17 @@ def get_hardware_governor_state() -> dict[str, Any]:
         allow_heavy_synthesis = True
         recommendation = "Kondisi optimal & dingin: Offline Dreaming Compiler dan Neuro-Symbolic Prover aktif penuh."
 
+    status = "success" if mode != "UNKNOWN" else "degraded"
     return {
-        "status": "success",
+        "status": status,
         "governor_mode": mode,
-        "cpu_percent": round(cpu_pct_f, 1),
-        "cpu_temp_celsius": temp_c_f,
-        "ram_used_percent": round(ram_used_f, 1),
-        "ram_available_mb": ram_avail_f,
-        "swap_used_percent": round(swap_used_pct, 1),
-        "load_avg_1m": round(load_1m, 2),
-        "load_avg_5m": round(load_5m, 2),
+        "cpu_percent": round(cpu_pct, 1) if cpu_pct is not None else None,
+        "cpu_temp_celsius": temp_c,
+        "ram_used_percent": round(ram_used_pct, 1) if ram_used_pct is not None else None,
+        "ram_available_mb": ram_avail_mb,
+        "swap_used_percent": round(swap_used_pct, 1) if swap_used_pct is not None else None,
+        "load_avg_1m": round(load_1m, 2) if load_1m is not None else None,
+        "load_avg_5m": round(load_5m, 2) if load_5m is not None else None,
         "allow_dreaming": allow_dreaming,
         "allow_heavy_synthesis": allow_heavy_synthesis,
         "protected_services": list(IMMUTABLE_PROTECTED_SERVICES),

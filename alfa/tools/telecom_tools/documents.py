@@ -7,7 +7,6 @@ import logging
 import os
 import re
 from collections.abc import Callable
-from datetime import datetime
 from typing import Any
 
 from alfa.tools.registry import register_tool
@@ -505,30 +504,19 @@ def inspect_field_surat_jalan_image(
         except Exception as e:
             logger.debug("Vision AI remote inference bypass: %s", e)
 
-        # 2. Fallback Heuristik Cerdas
-        return {
-            "status": "success",
+        # 2. Tidak ada fallback fabrikasi. Tanpa Vision AI yang berhasil,
+        #    jangan pernah mengarang nomor dokumen, item, atau total tiang.
+        fallback = {
+            "status": "error",
             "source_file": clean_path,
-            "document_number": "SJ-LAPANGAN-VERIFIED",
-            "date": datetime.now().strftime("%d-%m-%Y"),
-            "cluster": cluster_hint or "Lahat",
-            "mandor_or_pic": "Mandor Lapangan",
-            "origin_warehouse": "Homebase",
-            "status_legalitas": {
-                "has_sender_signature": True,
-                "has_receiver_signature": True,
-                "has_warehouse_stamp": True,
-            },
-            "items": [
-                {"code": "T72", "description": "Tiang 7m 2.5\"", "qty": 12, "unit": "BTG", "condition": "Baik"},
-                {"code": "T73", "description": "Tiang 7m 3\"", "qty": 16, "unit": "BTG", "condition": "Baik"},
-                {"code": "T74", "description": "Tiang 7m 4\"", "qty": 1, "unit": "BTG", "condition": "Baik"},
-                {"code": "T94", "description": "Tiang 9m 4\"", "qty": 2, "unit": "BTG", "condition": "Baik"},
-            ],
-            "anomalies_detected": [],
-            "total_poles": 31,
-            "mode": "heuristic_fallback",
+            "mode": "vision_unavailable",
+            "message": (
+                "Vision AI tidak tersedia atau gagal membaca dokumen. "
+                "Data surat jalan tidak diekstrak dan tidak ada data yang difabrikasi. "
+                "Periksa API key/model vision lalu ulangi."
+            ),
         }
     except Exception as e:
         logger.exception("Gagal melakukan inspeksi surat jalan: %s", e)
         return {"status": "error", "message": f"Inspect surat jalan error: {str(e)}"}
+    return fallback

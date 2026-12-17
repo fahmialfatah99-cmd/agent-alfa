@@ -1,13 +1,14 @@
 """Phase 5 coverage: Google Sheets validation, parsing, and sync helpers.
 
-Hermetic: Google API, LLM, dan subprocess di-mock. ``subprocess.run`` di-patch
-autouse agar tes tidak pernah me-restart ``wa-sheets-bot.service``.
+Hermetic: Google API, LLM, dan subprocess di-mock. ``set_spreadsheet_id``
+tidak boleh me-restart ``wa-sheets-bot.service`` (perlindungan sesi WA).
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -27,11 +28,6 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(gs, "WA_BOT_DIR", str(wa_dir))
     monkeypatch.setattr(gs, "WA_KEY_FILE", str(wa_dir / "service-account.json"))
     monkeypatch.setattr(gs, "GDRIVE_KEY_FILE", str(tmp_path / "gdrive_credentials.json"))
-    monkeypatch.setattr(
-        gs.subprocess,
-        "run",
-        lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""),
-    )
     return SimpleNamespace(tmp=tmp_path, home=home, wa=wa_dir)
 
 
@@ -102,16 +98,16 @@ def test_set_spreadsheet_id_rejects_short_id():
 def test_set_spreadsheet_id_success_updates_db_and_env(db, _isolated, monkeypatch):
     env_file = _isolated.wa / ".env"
     env_file.write_text("SPREADSHEET_ID=lama\nLAIN=1\n", encoding="utf-8")
-    calls = []
     monkeypatch.setattr(
         gs,
         "ensure_material_sheet_tab",
         lambda **kwargs: {"status": "success", "title": "Rekap"},
     )
+    proc_calls: list = []
     monkeypatch.setattr(
-        gs.subprocess,
+        subprocess,
         "run",
-        lambda args, **kwargs: calls.append(args) or SimpleNamespace(returncode=0),
+        lambda *args, **kwargs: proc_calls.append(args),
     )
 
     url = "https://docs.google.com/spreadsheets/d/abc1234567890XYZ/edit#gid=0"
@@ -119,10 +115,12 @@ def test_set_spreadsheet_id_success_updates_db_and_env(db, _isolated, monkeypatc
     assert out["status"] == "success"
     assert out["spreadsheet_id"] == "abc1234567890XYZ"
     assert out["spreadsheet_title"] == "Rekap"
+    assert out["reload_required"] is True
+    assert "tidak di-restart otomatis" in out["message"]
+    assert proc_calls == []
     text = env_file.read_text(encoding="utf-8")
     assert "SPREADSHEET_ID=abc1234567890XYZ" in text
     assert "LAIN=1" in text
-    assert calls == [["systemctl", "--user", "restart", "wa-sheets-bot.service"]]
 
     from alfa.core import database
 

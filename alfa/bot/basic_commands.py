@@ -44,8 +44,20 @@ def get_persistent_reply_keyboard() -> ReplyKeyboardMarkup:
     )
 
 
+def _tool_count() -> int:
+    """Jumlah tool yang benar-benar terdaftar (bukan angka hardcoded)."""
+    try:
+        from alfa.tools.registry import get_tool_count
+
+        return int(get_tool_count())
+    except Exception:  # pragma: no cover - guard import
+        return 0
+
+
 def _main_menu_markup() -> InlineKeyboardMarkup:
     """Grid menu utama terstruktur, elegan, dan ergonomis untuk Telegram."""
+    tool_count = _tool_count()
+    tools_label = f"🛠️ Tools ({tool_count})" if tool_count else "🛠️ Tools"
     return InlineKeyboardMarkup(
         [
             # 1. Mode Kerja & AI
@@ -81,7 +93,7 @@ def _main_menu_markup() -> InlineKeyboardMarkup:
             # 6. Otomasi & Workforce
             [
                 InlineKeyboardButton("🤖 Agen & Persona", callback_data="btn_agents"),
-                InlineKeyboardButton("🛠️ Tools (140+)", callback_data="btn_tools"),
+                InlineKeyboardButton(tools_label, callback_data="btn_tools"),
             ],
             # 7. Pengaturan & Bantuan
             [
@@ -115,9 +127,11 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _hist = [{}]
     tour = ""
     if not _hist:
+        tool_count = _tool_count()
+        tools_phrase = f"akses mesin + {tool_count} tools" if tool_count else "akses mesin + tools"
         tour = (
             "\n\n🎉 **Selamat datang, pengguna baru! Tur 30 detik:**\n"
-            "1. Ketik apa saja — saya agen AI dengan akses mesin + 160 tools.\n"
+            f"1. Ketik apa saja — saya agen AI dengan {tools_phrase}.\n"
             "2. `/menu` — semua tombol fitur.\n"
             "3. `/sheets` & `/drive` — pantau file Google Sheets & Drive.\n"
             "4. `/swarm <tugas>` — kerjakan tugas berat multi-agen.\n"
@@ -156,6 +170,18 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"{tour}"
     )
     await safe_send_message(context, chat_id, welcome_text, reply_markup=reply_markup)
+
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /help — daftar perintah lengkap (sama dengan tombol Bantuan)."""
+    user_id = update.effective_user.id if update.effective_user else 0
+    chat_id = update.effective_chat.id if update.effective_chat else 0
+    if not _is_authorized(user_id):
+        return
+
+    from alfa.bot.handlers.menus import get_help_text
+
+    await safe_send_message(context, chat_id, get_help_text())
 
 
 async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -462,15 +488,40 @@ async def cron_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def proactive_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /proactive command to view or toggle ambient proactive intelligence."""
+    """Handle /proactive [status|on|off] — lihat atau ubah ambient proactive agent."""
     user_id = update.effective_user.id if update.effective_user else 0
     chat_id = update.effective_chat.id if update.effective_chat else 0
     if not _is_authorized(user_id):
         return
 
-    config = tools.proactive_ambient_agent_config("status")
+    sub = " ".join(context.args).strip().lower() if context.args else "status"
+    on_words = {"on", "enable", "aktif", "nyala", "1", "true"}
+    off_words = {"off", "disable", "nonaktif", "mati", "0", "false"}
+
+    if sub in on_words or sub in off_words:
+        action = "enable" if sub in on_words else "disable"
+        result = tools.proactive_ambient_agent_config(action)
+        if result.get("status") != "success":
+            await safe_send_message(
+                context,
+                chat_id,
+                f"❌ Gagal mengubah mode proaktif: `{result.get('message', 'unknown error')}`",
+            )
+            return
+        config = tools.proactive_ambient_agent_config("status")
+    elif sub in ("status", ""):
+        config = tools.proactive_ambient_agent_config("status")
+    else:
+        await safe_send_message(
+            context,
+            chat_id,
+            "ℹ️ Penggunaan: `/proactive status` • `/proactive on` • `/proactive off`",
+        )
+        return
+
     p_cfg = config.get("proactive_config", {})
-    status_str = "🟢 AKTIF" if p_cfg.get("enabled", True) else "🔴 NONAKTIF"
+    enabled = bool(p_cfg.get("enabled", False))
+    status_str = "🟢 AKTIF" if enabled else "🔴 NONAKTIF"
 
     text = (
         f"🤖 **Status Inisiatif Proaktif Otonom:**\n\n"
@@ -478,6 +529,11 @@ async def proactive_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"• **Jeda Inisiatif:** Minimal setiap `{p_cfg.get('min_hours_between_pings', 3)}` jam\n"
         f"• **Jam Tenang (Quiet Hours):** `{p_cfg.get('quiet_hours_start', 23)}:00` s/d `{p_cfg.get('quiet_hours_end', 7)}:00`\n"
         f"• **Waktu Terakhir:** `{p_cfg.get('last_ping_time', 'Belum pernah')}`\n\n"
-        f"💡 _Saat aktif, bot akan berinisiatif mandiri menyapa, menanyakan progres tugas, atau mengingatkan sesuatu berdasarkan waktu & kondisi laptop._"
+        + (
+            "💡 _Saat aktif, bot dapat berinisiatif menyapa/mengingatkan di luar jam tenang. "
+            "Matikan dengan `/proactive off`._"
+            if enabled
+            else "💡 _Aktifkan dengan `/proactive on` bila ingin bot berinisiatif menyapa._"
+        )
     )
     await safe_send_message(context, chat_id, text)

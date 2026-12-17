@@ -452,7 +452,7 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def tools_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """/tools — daftar tool real yang bisa dipakai agen (148)."""
+    """/tools — daftar tool real yang bisa dipakai agen."""
     user_id = update.effective_user.id if update.effective_user else 0
     chat_id = update.effective_chat.id if update.effective_chat else 0
     if not _is_authorized(user_id):

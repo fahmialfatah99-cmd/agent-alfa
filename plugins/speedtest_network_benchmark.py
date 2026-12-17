@@ -44,6 +44,7 @@ def speedtest_network_benchmark(test_size_mb: int = 5) -> dict:
     test_url = "https://speed.cloudflare.com/__down?bytes=" + str(
         test_size_mb * 1024 * 1024
     )
+    download_error = None
     try:
         start_dl = time.time()
         req = urllib.request.Request(
@@ -57,27 +58,44 @@ def speedtest_network_benchmark(test_size_mb: int = 5) -> dict:
         # Calculate Mbps: (bytes * 8) / (seconds * 1,000,000)
         mbps = round((bytes_received * 8) / (dl_time * 1_000_000), 2)
         mb_sec = round((bytes_received / (1024 * 1024)) / dl_time, 2)
-    except Exception:
+    except Exception as exc:
         mbps = None
         mb_sec = None
         dl_time = None
+        download_error = str(exc)
+        logger.debug("Download speedtest gagal: %s", exc)
 
-    return {
-        "status": "success",
+    latency_ok = avg_latency is not None
+    download_ok = mbps is not None
+    if latency_ok and download_ok:
+        status = "success"
+    elif latency_ok or download_ok:
+        status = "partial"
+    else:
+        status = "error"
+
+    if mbps is None:
+        quality_rating = "Tidak tersedia ❔"
+    elif mbps > 50:
+        quality_rating = "Sangat Cepat 🚀"
+    elif mbps > 20:
+        quality_rating = "Cepat ⚡"
+    elif mbps > 5:
+        quality_rating = "Standar 📶"
+    else:
+        quality_rating = "Lambat 🐢"
+
+    result = {
+        "status": status,
         "latency_ping_ms": avg_latency,
         "download_speed_mbps": mbps,
         "download_speed_mb_s": mb_sec,
         "test_payload_mb": test_size_mb,
         "duration_seconds": round(dl_time, 2) if dl_time else 0,
-        "quality_rating": (
-            "Sangat Cepat 🚀"
-            if (mbps and mbps > 50)
-            else (
-                "Cepat ⚡"
-                if (mbps and mbps > 20)
-                else "Standar 📶"
-                if (mbps and mbps > 5)
-                else "Lambat 🐢"
-            )
-        ),
+        "quality_rating": quality_rating,
     }
+    if not latency_ok:
+        result["latency_error"] = "Semua ping ke DNS publik gagal."
+    if download_error:
+        result["download_error"] = download_error
+    return result

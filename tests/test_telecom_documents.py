@@ -359,24 +359,29 @@ class TestInspectSuratJalan:
         assert res["document_number"] == "SJ-99"
         assert res["source_file"].endswith("sj.jpg")
 
-    def test_heuristic_fallback_without_key(self, tmp_path, no_key):
+    def test_no_fabricated_fallback_without_key(self, tmp_path, no_key):
         img = tmp_path / "sj.png"
         img.write_bytes(b"PNGDATA")
         res = td.inspect_field_surat_jalan_image(str(img), "Curup")
-        assert res["status"] == "success"
-        assert res["mode"] == "heuristic_fallback"
-        assert res["cluster"] == "Curup"
-        assert res["total_poles"] == 31
+        assert res["status"] == "error"
+        assert res["mode"] == "vision_unavailable"
+        assert "tidak ada data yang difabrikasi" in res["message"]
+        assert "items" not in res
+        assert "total_poles" not in res
+        assert "document_number" not in res
 
-    def test_heuristic_fallback_on_invalid_json(self, tmp_path, monkeypatch, with_key):
+    def test_no_fabricated_fallback_on_invalid_json(
+        self, tmp_path, monkeypatch, with_key
+    ):
         img = tmp_path / "sj.png"
         img.write_bytes(b"PNGDATA")
         monkeypatch.setattr(
             "google.genai.Client", lambda **_kw: _genai_client("bukan json")
         )
         res = td.inspect_field_surat_jalan_image(str(img))
-        assert res["status"] == "success"
-        assert res["mode"] == "heuristic_fallback"
+        assert res["status"] == "error"
+        assert res["mode"] == "vision_unavailable"
+        assert "items" not in res
 
     def test_pdf_input_uses_fitz_and_vision(self, tmp_path, monkeypatch, with_key):
         pdf = tmp_path / "sj.pdf"

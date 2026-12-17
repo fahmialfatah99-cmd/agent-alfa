@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import subprocess
 from datetime import datetime
@@ -35,6 +36,49 @@ _PROTECTED_WINDOW_KEYWORDS: tuple[str, ...] = (
 )
 
 
+def _detect_screen_resolution(display: str) -> str:
+    """Deteksi resolusi layar nyata via xdpyinfo/xrandr/xdotool; 'unknown' bila gagal."""
+    env = {**os.environ, "DISPLAY": display}
+    if shutil.which("xdpyinfo"):
+        try:
+            proc = subprocess.run(
+                ["xdpyinfo"], env=env, capture_output=True, text=True, timeout=3
+            )
+            if proc.returncode == 0:
+                match = re.search(r"dimensions:\s+(\d+x\d+)\s+pixels", proc.stdout)
+                if match:
+                    return match.group(1)
+        except _PROC_ERR as e:
+            logger.debug("xdpyinfo gagal: %s", e)
+    if shutil.which("xrandr"):
+        try:
+            proc = subprocess.run(
+                ["xrandr", "--current"], env=env, capture_output=True, text=True, timeout=3
+            )
+            if proc.returncode == 0:
+                match = re.search(r"current\s+(\d+)\s*x\s*(\d+)", proc.stdout)
+                if match:
+                    return f"{match.group(1)}x{match.group(2)}"
+        except _PROC_ERR as e:
+            logger.debug("xrandr gagal: %s", e)
+    if shutil.which("xdotool"):
+        try:
+            proc = subprocess.run(
+                ["xdotool", "getdisplaygeometry"],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            if proc.returncode == 0:
+                parts = proc.stdout.split()
+                if len(parts) >= 2 and all(p.isdigit() for p in parts[:2]):
+                    return f"{parts[0]}x{parts[1]}"
+        except _PROC_ERR as e:
+            logger.debug("xdotool getdisplaygeometry gagal: %s", e)
+    return "unknown"
+
+
 def inspect_desktop_environment() -> dict[str, Any]:
     """
     Inspect the host Linux GUI display server, screen dimensions, available automation binaries,
@@ -47,24 +91,7 @@ def inspect_desktop_environment() -> dict[str, Any]:
     has_scrot = shutil.which("scrot") is not None
     has_import = shutil.which("import") is not None
 
-    resolution = "1920x1080"
-    try:
-        if shutil.which("xdpyinfo"):
-            proc = subprocess.run(
-                ["xdpyinfo"],
-                env={**os.environ, "DISPLAY": display},
-                capture_output=True,
-                text=True,
-                timeout=3,
-            )
-            for line in proc.stdout.splitlines():
-                if "dimensions:" in line:
-                    parts = line.strip().split()
-                    if len(parts) >= 2:
-                        resolution = parts[1]
-                    break
-    except _PROC_ERR as e:
-        logger.debug("Deteksi resolusi layar gagal: %s", e)
+    resolution = _detect_screen_resolution(display)
 
     windows: list[str] = []
     if has_wmctrl:
@@ -155,17 +182,17 @@ def capture_desktop_for_vision(with_grid: bool = True) -> dict[str, Any]:
                 continue
 
     if not captured:
-        # Fallback: generate a synthetic diagnostic canvas via PIL if running in a headless session
-        try:
-            from PIL import Image, ImageDraw
-
-            img = Image.new("RGB", (1280, 720), color=(18, 24, 38))
-            d = ImageDraw.Draw(img)
-            d.text((40, 40), f"ALFA OS Virtual Vision Canvas ({ts})", fill=(56, 189, 248))
-            img.save(raw_path)
-            captured = True
-        except _IMG_ERR as e:
-            return {"status": "error", "message": f"Screen capture failed: {e}"}
+        # Jangan membuat "screenshot" sintetis. Tanpa alat capture nyata,
+        # laporkan error agar Vision AI tidak menganalisis gambar palsu.
+        return {
+            "status": "error",
+            "message": (
+                "Screen capture gagal: tidak ada alat capture yang tersedia "
+                "(scrot/import) atau server X tidak dapat diakses. "
+                "Tidak ada gambar sintetis yang dibuat."
+            ),
+            "display": display,
+        }
 
     final_path = apply_coordinate_grid_overlay(raw_path) if with_grid else raw_path
     return {
@@ -220,12 +247,19 @@ def execute_gui_action(
             return {"status": "error", "message": "Action 'key' requires 'key_combo' (e.g., 'ctrl+l', 'Return')."}
         cmd.extend(["key", key_combo])
 
-    if dry_run or shutil.which("xdotool") is None:
+    if dry_run:
         return {
             "status": "simulated",
             "action": act,
             "command_preview": " ".join(cmd),
             "coordinates": {"x": x, "y": y} if x is not None else None,
+            "simulated": True,
+        }
+    if shutil.which("xdotool") is None:
+        return {
+            "status": "error",
+            "action": act,
+            "message": "xdotool tidak tersedia; aksi GUI tidak dieksekusi.",
         }
 
     display = os.environ.get("DISPLAY", ":0")

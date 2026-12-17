@@ -214,16 +214,33 @@ def create_and_register_plugin(
         # Register into runtime cache
         _RUNTIME_PLUGIN_REGISTRY[clean_name] = target_fn
 
-        # 6. Sandbox Test Execution (if test_kwargs provided)
+        # 6. Test Execution (subprocess sandbox bila tersedia; selain itu
+        #    in-process dan dilaporkan jujur, bukan diklaim sebagai sandbox).
         test_result = None
+        test_mode = "not_run"
         if test_kwargs is not None and isinstance(test_kwargs, dict):
-            try:
-                test_result = target_fn(**test_kwargs)
-            except Exception as run_err:
-                logger.warning(
-                    f"Plugin sandbox test failed with kwargs {test_kwargs}: {run_err}"
-                )
-                test_result = f"Test warning/error: {str(run_err)}"
+            if _plugin_sandbox_enabled():
+                try:
+                    test_result = _run_plugin_in_sandbox(
+                        clean_name, target_fn.__name__, test_kwargs
+                    )
+                    test_mode = "subprocess_sandbox"
+                except Exception as sandbox_err:
+                    logger.warning(
+                        "Plugin sandbox test gagal (%s); fallback in-process.",
+                        sandbox_err,
+                    )
+                    test_mode = "in_process_fallback"
+            else:
+                test_mode = "in_process"
+            if test_mode in ("in_process", "in_process_fallback"):
+                try:
+                    test_result = target_fn(**test_kwargs)
+                except Exception as run_err:
+                    logger.warning(
+                        f"Plugin in-process test failed with kwargs {test_kwargs}: {run_err}"
+                    )
+                    test_result = f"Test warning/error: {str(run_err)}"
 
         # 7. Extract Parameters Signature
         sig = inspect.signature(target_fn)
@@ -271,13 +288,20 @@ def create_and_register_plugin(
             f"🧬 Dynamic plugin '{clean_name}' successfully compiled, tested, and hot-loaded!"
         )
 
+        test_label = {
+            "subprocess_sandbox": "diuji di subprocess sandbox",
+            "in_process": "diuji in-process (sandbox tidak aktif)",
+            "in_process_fallback": "diuji in-process (sandbox gagal)",
+            "not_run": "tanpa test_kwargs",
+        }.get(test_mode, test_mode)
         return {
             "status": "success",
-            "message": f"🧬 Plugin '{clean_name}' berhasil dibuat, diuji sandbox, dan aktif seketika di memory!",
+            "message": f"🧬 Plugin '{clean_name}' berhasil dibuat, {test_label}, dan aktif seketika di memory!",
             "tool_name": clean_name,
             "plugin_file": plugin_path,
             "parameters": params_info,
             "test_output": test_result,
+            "test_mode": test_mode,
             "is_hot_loaded": True,
         }
     except Exception as e:

@@ -122,12 +122,17 @@ async def handle_sites_callback(update: Update, context: ContextTypes.DEFAULT_TY
                 stack.get("has_backend") or stack.get("has_frontend") or stack.get("has_php")
             )
             if not runnable:
-                # Proyek non-server: tanpa tombol start/stop, tampilkan cara pakai.
-                try:
-                    info = tools.serve_site(action="start", slug=slug)
-                    howto = info.get("note", "proyek non-server")
-                except _ADV_ERR:
-                    howto = "proyek non-server"
+                # Proyek non-server: read-only, JANGAN panggil serve_site(start)
+                # dari aksi view (menghindari efek samping menyalakan server).
+                if stack.get("has_static"):
+                    howto = (
+                        "Situs statis — buka folder/file index.html langsung "
+                        "(tidak perlu server)"
+                    )
+                else:
+                    howto = (
+                        "Proyek non-web (skrip/tools) — terdaftar, tidak perlu server"
+                    )
                 kb = [[InlineKeyboardButton("◀️ Galeri", callback_data="st|list")]]
                 await _edit(
                     f"📦 **{_wa_esc(hit.get('title', slug))}**\n`{slug}`\n"

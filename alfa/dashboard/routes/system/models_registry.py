@@ -13,13 +13,21 @@ router = APIRouter()
 
 @router.get("/api/models")
 async def get_available_models():
-    """Get verified models list per provider with live discovery from NVIDIA & OpenRouter."""
+    """Get per-provider model catalog plus optional live discovery from NVIDIA, OpenRouter, and 9Router.
+
+    Entri bawaan (``PROVIDER_MODELS``) adalah katalog statis yang belum tentu
+    diverifikasi ke API provider. Gunakan ``/api/keys/validate`` untuk menguji
+    kredensial/model secara nyata.
+    """
     import httpx
+
+    live_sources = {"nvidia": False, "openrouter": False, "9router": False}
 
     try:
         async with httpx.AsyncClient(timeout=2.5) as client:
             r = await client.get("https://integrate.api.nvidia.com/v1/models")
             if r.status_code == 200:
+                live_sources["nvidia"] = True
                 live_data = r.json().get("data", [])
                 existing_ids = {m["id"] for m in PROVIDER_MODELS["nvidia"]}
                 for item in live_data:
@@ -53,6 +61,7 @@ async def get_available_models():
         async with httpx.AsyncClient(timeout=2.5) as client:
             r = await client.get("https://openrouter.ai/api/v1/models")
             if r.status_code == 200:
+                live_sources["openrouter"] = True
                 live_or = r.json().get("data", [])
                 existing_or_ids = {m["id"] for m in PROVIDER_MODELS["openrouter"]}
                 for item in live_or:
@@ -82,6 +91,7 @@ async def get_available_models():
         async with httpx.AsyncClient(timeout=1.5) as client:
             r = await client.get("http://127.0.0.1:20128/v1/models")
             if r.status_code == 200:
+                live_sources["9router"] = True
                 live_9r = r.json().get("data", [])
                 existing_9r_ids = {m["id"] for m in PROVIDER_MODELS.get("9router", [])}
                 for item in live_9r:
@@ -99,7 +109,19 @@ async def get_available_models():
     except (httpx.HTTPError, ValueError, TypeError, KeyError):
         pass
 
-    return {"status": "success", "providers": PROVIDER_MODELS}
+    return {
+        "status": "success",
+        "providers": PROVIDER_MODELS,
+        "catalog": {
+            "static_catalog": True,
+            "live_discovery": live_sources,
+            "note": (
+                "Entri di luar hasil live discovery berasal dari katalog statis "
+                "bawaan dan belum diverifikasi ke API provider. Uji dengan "
+                "POST /api/keys/validate sebelum dipakai."
+            ),
+        },
+    }
 
 
 @router.post("/api/keys/validate", dependencies=[Depends(require_admin)])

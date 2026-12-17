@@ -9,7 +9,6 @@ import json
 import logging
 import os
 import sqlite3
-import subprocess
 from typing import Any
 
 from alfa.config.domain import MANDOR_NAME_MAP
@@ -37,9 +36,6 @@ _API_ERR = (
     TimeoutError,
     _GSheetHttpError,
 )
-
-#: Error realistis untuk pemanggilan proses luar.
-_PROC_ERR = (OSError, subprocess.SubprocessError, ValueError)
 
 logger = logging.getLogger("AgentTools.GoogleSheets")
 ensure_env_loaded()
@@ -190,6 +186,7 @@ def set_spreadsheet_id(new_id: str) -> dict[str, Any]:
         return {
             "status": "warning",
             "spreadsheet_id": clean_id,
+            "reload_required": True,
             "message": (
                 f"Spreadsheet ID berhasil disetel ke '{clean_id}', namun akses Google Sheets "
                 f"menghasilkan peringatan: {init_res.get('message')}. "
@@ -198,21 +195,18 @@ def set_spreadsheet_id(new_id: str) -> dict[str, Any]:
             ),
         }
 
-    # Restart wa-sheets-bot so it reloads the new spreadsheet ID immediately
-    try:
-        import subprocess
-        subprocess.run(["systemctl", "--user", "restart", "wa-sheets-bot.service"], check=False)
-    except _PROC_ERR as exc:
-        logger.debug("Kegagalan tak terduga di set_spreadsheet_id: %s", exc)
-
+    # JANGAN restart wa-sheets-bot.service di sini: sesi login WhatsApp rentan logout.
+    # Cukup simpan konfigurasi dan minta reload manual oleh pemilik.
     return {
         "status": "success",
         "spreadsheet_id": clean_id,
         "spreadsheet_title": init_res.get("title", ""),
         "tab_name": DEFAULT_TAB_NAME,
+        "reload_required": True,
         "message": (
             f"🎉 Konfigurasi Spreadsheet baru berhasil terhubung! "
-            f"Tab '{DEFAULT_TAB_NAME}' telah siap menerima pencatatan material."
+            f"Tab '{DEFAULT_TAB_NAME}' telah siap menerima pencatatan material. "
+            "wa-sheets-bot tidak di-restart otomatis; reload manual diperlukan agar ID baru dipakai."
         ),
     }
 

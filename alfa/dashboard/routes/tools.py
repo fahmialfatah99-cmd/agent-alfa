@@ -352,14 +352,26 @@ async def api_plugins_execute(request: Request, payload: dict[str, Any]):
 # ==================== SUPERPOWERS AGENTIC SKILLS ENDPOINTS ====================
 
 
+def _superpowers_skills_dir() -> tuple[str | None, list[str]]:
+    """Cari direktori skill superpowers secara portabel.
+
+    Kembalikan (path_aktif, daftar_path_yang_dicari). path_aktif None bila
+    tidak ada direktori yang tersedia — jangan memakai path khusus Windows.
+    """
+    candidates = [
+        os.path.join(REPO_ROOT, "skills", "superpowers"),
+        os.path.expanduser("~/.alfa/skills/superpowers"),
+    ]
+    for path in candidates:
+        if os.path.isdir(path):
+            return path, candidates
+    return None, candidates
+
+
 @tools_router.get("/api/skills/superpowers")
 async def api_superpowers_list():
-    """List all integrated Superpowers Agentic Skills active across all ALFA units."""
-    skills_dir = os.path.join(REPO_ROOT, "skills", "superpowers")
-    if not os.path.isdir(skills_dir):
-        skills_dir = os.path.expanduser("~/.alfa/skills/superpowers")
-    if not os.path.isdir(skills_dir):
-        skills_dir = r"C:\Users\mj9\.gemini\config\skills"
+    """List Superpowers skill documentation found on disk (tidak otomatis di-inject ke agent)."""
+    skills_dir, searched_dirs = _superpowers_skills_dir()
 
     icons_map = {
         "brainstorming": (
@@ -435,7 +447,7 @@ async def api_superpowers_list():
     }
 
     result = []
-    if os.path.isdir(skills_dir):
+    if skills_dir:
         for item in sorted(os.listdir(skills_dir)):
             skill_path = os.path.join(skills_dir, item)
             if not os.path.isdir(skill_path) or item.startswith("."):
@@ -464,20 +476,24 @@ async def api_superpowers_list():
                     "category": category,
                     "description": desc or default_desc,
                     "file_count": file_count,
-                    "is_active_all_agents": True,
-                    "enforcement": "Main Agent, Swarm 6 Specialists, Background Subagents",
+                    "is_active_all_agents": False,
+                    "enforcement": (
+                        "Dokumentasi skill di disk — tidak otomatis di-inject "
+                        "ke prompt agent"
+                    ),
                 }
             )
 
     return {
         "status": "success",
         "total_skills": len(result),
-        "applied_units": [
-            "Main Brain (bot.py)",
-            "Swarm 6 Personas (swarm_personas.py)",
-            "Background Subagents (subagents.py)",
-            "Auto-RAG Vector Brain",
-        ],
+        "skills_dir": skills_dir,
+        "searched_dirs": searched_dirs,
+        "applied_units": [],
+        "integration_note": (
+            "Skill di direktori ini hanya dokumentasi; agen tidak otomatis "
+            "memakainya kecuali prompt/tool memuatnya secara eksplisit."
+        ),
         "skills": result,
     }
 
@@ -485,11 +501,15 @@ async def api_superpowers_list():
 @tools_router.get("/api/skills/superpowers/{skill_id}")
 async def api_superpowers_detail(skill_id: str):
     """Get full SKILL.md documentation and reference guidelines for a specific Superpowers skill."""
-    skills_dir = os.path.join(REPO_ROOT, "skills", "superpowers")
-    if not os.path.isdir(skills_dir):
-        skills_dir = os.path.expanduser("~/.alfa/skills/superpowers")
-    if not os.path.isdir(skills_dir):
-        skills_dir = r"C:\Users\mj9\.gemini\config\skills"
+    skills_dir, searched_dirs = _superpowers_skills_dir()
+    if skills_dir is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "Direktori skill superpowers tidak ditemukan. Dicari di: "
+                + ", ".join(searched_dirs)
+            ),
+        )
 
     target_skill = os.path.join(skills_dir, skill_id.strip())
     if not os.path.isdir(target_skill):
@@ -516,7 +536,10 @@ async def api_superpowers_detail(skill_id: str):
         "name": skill_id.replace("-", " ").title(),
         "content": content,
         "reference_files": ref_files,
-        "applied_to_all_agents": True,
+        "applied_to_all_agents": False,
+        "integration_note": (
+            "Dokumentasi skill tidak otomatis di-inject ke prompt agent."
+        ),
     }
 
 

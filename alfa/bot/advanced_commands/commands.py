@@ -72,15 +72,20 @@ async def setsheet_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     res = google_sheets.set_spreadsheet_id(raw_input)
     if res.get("status") == "success":
+        reload_note = (
+            "Perlu reload manual ⚠️ (bot WA tidak di-restart otomatis demi keamanan sesi)"
+            if res.get("reload_required")
+            else "Tidak di-restart otomatis ⚠️"
+        )
         reply = (
             f"🎉 **Google Sheets Baru Berhasil Dikonfigurasi!**\n\n"
             f"• **Judul:** `{res.get('spreadsheet_title', '-')}`\n"
             f"• **ID:** `{res.get('spreadsheet_id')}`\n"
             f"• **Tab Otomatis:** `{res.get('tab_name')}` (Kolom standar sudah siap)\n"
             f"• **Sinkronisasi Telegram:** Aktif 🟢\n"
-            f"• **Sinkronisasi WhatsApp:** Aktif 🟢 (Service di-reload)\n"
-            f"• **Backup GDrive Lokal:** Aktif 🟢\n\n"
-            f"💡 _Mulai sekarang, seluruh dokumen/foto/pesan pengambilan material yang masuk ke Telegram maupun WhatsApp akan otomatis dirapikan oleh AI dan dicatat ke spreadsheet ini._"
+            f"• **Sinkronisasi WhatsApp:** {reload_note}\n"
+            f"• **Backup GDrive Lokal:** tidak diverifikasi otomatis\n\n"
+            f"💡 _Setelah `wa-sheets-bot` di-reload manual, dokumen/foto/pesan pengambilan material dari Telegram maupun WhatsApp akan dicatat ke spreadsheet ini._"
         )
     else:
         reply = (
@@ -142,6 +147,13 @@ async def dashboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     reply_markup = InlineKeyboardMarkup(keyboard) if keyboard else None
 
+    try:
+        from alfa.tools.registry import get_tool_count
+
+        tool_count = get_tool_count()
+    except Exception:  # pragma: no cover - guard import
+        tool_count = 0
+
     text = (
         "🛸 **ALFA SOVEREIGN COMMAND CENTER:**\n\n"
         + (
@@ -155,7 +167,7 @@ async def dashboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         + "\n⚡ **Pusat Kontrol Terintegrasi:**\n"
         "1. 📊 Telemetri Hardware & CPU/RAM Real-time\n"
-        "2. ⚡ 130+ Tools Interaktif & Browser Otomatis\n"
+        f"2. ⚡ {tool_count or 'Daftar'} Tools Interaktif & Browser Otomatis\n"
         "3. 🧠 Second Brain & Vector Memory\n"
         "4. 🛡️ 24/7 System Guardian & Background Watchdogs\n"
         "5. 💬 Web AI Interactive Console\n"
@@ -735,13 +747,30 @@ async def apex_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     factory = st.get("software_factory", {})
     comp_use = st.get("computer_use", {})
 
+    audited_ledgers = ledgers.get("audited_ledgers") or []
+    circular_count = sum(
+        len(a.get("circular_references") or [])
+        for a in audited_ledgers
+        if isinstance(a, dict)
+    )
+    gov_mode = gov.get("governor_mode") or "UNKNOWN"
+    gov_temp = gov.get("cpu_temp_celsius")
+    gov_temp_label = f"{gov_temp}°C" if gov_temp is not None else "N/A"
+    gov_ram = gov.get("ram_available_mb")
+    gov_ram_label = f"{gov_ram} MB" if gov_ram is not None else "N/A"
+    factory_score = factory.get("avg_e2e_score")
+    factory_score_label = (
+        f"{factory_score}%" if factory_score is not None else "N/A"
+    )
+
     lines = [
         "🌌 *ALFA OS: LEVEL 5+ SOVEREIGN COGNITIVE APEX*",
         f"• Status Otonomi: `{st.get('autonomy_level', 'Level 5+ Apex')}`\n",
         "1️⃣ *Neuro-Symbolic AST Prover & Ledger Auditor*",
-        "   • Status Gate: `ACTIVE (0% Hallucination + Formula Audit)`",
+        "   • Cakupan: `AST aritmatika + audit formula Excel` (bukan jaminan 0% halusinasi umum)",
         f"   • Aturan Terkunci: *{learn.get('total_active_skills', 0)} rules* _(Conf: {int(learn.get('avg_confidence', 1.0)*100)}%)_",
-        f"   • Master Ledger Terverifikasi: *{ledgers.get('audited_ledgers_count', 0)} berkas Excel (0 Circular Ref)*\n",
+        f"   • Master Ledger Diaudit: *{ledgers.get('audited_ledgers_count', 0)} berkas* "
+        f"_(circular refs: {circular_count})_\n",
         "2️⃣ *Offline Dreaming & Fast-Path Compiler*",
         f"   • Compiled Fast-Paths: *{dream.get('total_compiled_fastpaths', 0)} jalur aktif*",
         f"   • Eksekusi Instan (0 Token): *{dream.get('total_fastpath_hits', 0)} hits*",
@@ -750,11 +779,12 @@ async def apex_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"   • Simpul Pengetahuan (Nodes): *{graphrag.get('total_entities', 0)} entitas*",
         f"   • Jaringan Asosiasi (Edges): *{graphrag.get('total_relations', 0)} relasi lintas waktu*\n",
         "4️⃣ *Autonomous Software Factory & Vision Computer-Use*",
-        f"   • Aplikasi Full-Stack Terbangun: *{factory.get('total_builds', 0)} builds* _(Avg E2E: {factory.get('avg_e2e_score', 100)}%)_",
-        f"   • Vision GUI Display: `{comp_use.get('display', ':0')} ({comp_use.get('resolution', '1920x1080')})`",
+        f"   • Aplikasi Terbangun: *{factory.get('total_builds', 0)} builds* "
+        f"_(Static gate score: {factory_score_label}; bukan runtime E2E)_",
+        f"   • Vision GUI Display: `{comp_use.get('display') or 'N/A'} ({comp_use.get('resolution') or 'N/A'})`",
         f"   • Dynamic Canary Tools: *{canary.get('active_synthesized_tools', 0)} tools*\n",
         "5️⃣ *World-Model, Cloud Vault & Thermal Governor*",
-        f"   • Mode Governor: `{gov.get('governor_mode', 'APEX_TURBO')}` (`{gov.get('cpu_temp_celsius', 45.0)}°C` | RAM: `{gov.get('ram_available_mb', 0)} MB`)",
+        f"   • Mode Governor: `{gov_mode}` (`{gov_temp_label}` | RAM: `{gov_ram_label}`)",
         f"   • Brankas Lokal/Cloud: *{vault.get('total_vaulted_files', 0)} berkas* | Alert: *{world.get('unresolved_anomalies_count', 0)}*",
         "   • Proteksi Mutlak: `wa-sheets-bot.service (Quarantined Safe)`",
     ]

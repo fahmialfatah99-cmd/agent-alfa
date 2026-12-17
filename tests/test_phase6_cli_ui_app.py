@@ -363,7 +363,8 @@ def test_start_dashboard_server(monkeypatch, tmp_path):
     ok, msg = sm.start_dashboard_server(tmp_path)
     assert ok is False and "tidak ditemukan" in msg
 
-    script = tmp_path / "web_dashboard.py"
+    script = tmp_path / "alfa" / "dashboard" / "app.py"
+    script.parent.mkdir(parents=True)
     script.write_text("", encoding="utf-8")
     monkeypatch.setattr(sm.subprocess, "Popen", lambda *a, **k: None)
     health = iter([False, True])
@@ -412,9 +413,11 @@ def test_start_telegram_bot(monkeypatch, tmp_path):
         lambda *a, **k: SimpleNamespace(returncode=1, stdout=""),
     )
     ok, msg = sm.start_telegram_bot(tmp_path)
-    assert ok is False and "bot.py" in msg
+    assert ok is False and "telegram_bot" in msg
 
-    (tmp_path / "bot.py").write_text("", encoding="utf-8")
+    bot_module = tmp_path / "alfa" / "bot" / "telegram_bot.py"
+    bot_module.parent.mkdir(parents=True)
+    bot_module.write_text("", encoding="utf-8")
     monkeypatch.setattr(sm.subprocess, "Popen", lambda *a, **k: None)
     ok, msg = sm.start_telegram_bot(tmp_path)
     assert ok is True and "Berhasil" in msg

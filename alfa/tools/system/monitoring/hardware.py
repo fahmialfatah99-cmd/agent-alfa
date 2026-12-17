@@ -1,6 +1,7 @@
 """Linux hardware control tool."""
 
 import logging
+import shutil
 import subprocess
 from typing import Any
 
@@ -9,6 +10,38 @@ import psutil
 from alfa.tools.registry import register_tool
 
 logger = logging.getLogger("AgentTools.System")
+
+_CMD_ERR = (
+    OSError,
+    subprocess.SubprocessError,
+    TypeError,
+    ValueError,
+    KeyError,
+    IndexError,
+    AttributeError,
+    RuntimeError,
+    ArithmeticError,
+    UnicodeError,
+)
+
+
+def _run_first_success(commands: list[list[str]], timeout: int = 5) -> tuple[bool, str]:
+    """Jalankan perintah pertama yang tersedia; sukses hanya jika returncode == 0."""
+    errors: list[str] = []
+    for cmd in commands:
+        if shutil.which(cmd[0]) is None:
+            errors.append(f"{cmd[0]} tidak ditemukan")
+            continue
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except _CMD_ERR as exc:
+            errors.append(f"{cmd[0]}: {exc}")
+            continue
+        if res.returncode == 0:
+            return True, (res.stdout or "").strip()
+        detail = (res.stderr or res.stdout or "").strip()[:200]
+        errors.append(f"{cmd[0]} gagal (rc={res.returncode}){': ' + detail if detail else ''}")
+    return False, "; ".join(errors) or "Tidak ada perintah yang dapat dijalankan"
 
 
 @register_tool(category="system")
@@ -19,12 +52,17 @@ def control_linux_hardware(action: str, value: str = "") -> dict[str, Any]:
     try:
         act = action.strip().lower()
         if act == "lock_screen":
-            subprocess.run(
-                "loginctl lock-session 2>/dev/null || gnome-screensaver-command -l",
-                shell=True,  # nosec B602 - fixed string
-                capture_output=True,
-                text=True,
+            ok, detail = _run_first_success(
+                [
+                    ["loginctl", "lock-session"],
+                    ["gnome-screensaver-command", "-l"],
+                ]
             )
+            if not ok:
+                return {
+                    "status": "error",
+                    "message": f"Gagal mengunci layar: {detail}",
+                }
             return {
                 "status": "success",
                 "message": "🔒 Layar desktop Linux telah berhasil dikunci.",
@@ -39,33 +77,37 @@ def control_linux_hardware(action: str, value: str = "") -> dict[str, Any]:
                     "status": "error",
                     "message": f"Volume '{value}' tidak valid (0-100).",
                 }
-            try:
-                frac = vol_int / 100.0
-                subprocess.run(
-                    f"wpctl set-volume @DEFAULT_AUDIO_SINK@ {frac}",
-                    shell=True,  # nosec B602 - vol_int validated 0-100 int above
-                    capture_output=True,
-                    timeout=3,
-                )
-            except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError):
-                subprocess.run(
-                    f"amixer set Master {vol_int}%",
-                    shell=True,  # nosec B602 - vol_int validated 0-100 int above
-                    capture_output=True,
-                    timeout=3,
-                )
+            frac = vol_int / 100.0
+            ok, detail = _run_first_success(
+                [
+                    ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{frac:.2f}"],
+                    ["amixer", "set", "Master", f"{vol_int}%"],
+                ],
+                timeout=3,
+            )
+            if not ok:
+                return {
+                    "status": "error",
+                    "message": f"Gagal mengubah volume ke {vol_int}%: {detail}",
+                }
             return {
                 "status": "success",
                 "message": f"🔊 Volume speaker berhasil diubah ke {vol_val}%.",
             }
 
         elif act == "mute_toggle":
-            subprocess.run(
-                "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle || amixer set Master toggle",
-                shell=True,  # nosec B602 - fixed string
-                capture_output=True,
+            ok, detail = _run_first_success(
+                [
+                    ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
+                    ["amixer", "set", "Master", "toggle"],
+                ],
                 timeout=3,
             )
+            if not ok:
+                return {
+                    "status": "error",
+                    "message": f"Gagal mengubah status mute: {detail}",
+                }
             return {
                 "status": "success",
                 "message": "🔇 Status mute audio berhasil dialihkan (toggle).",
@@ -73,43 +115,68 @@ def control_linux_hardware(action: str, value: str = "") -> dict[str, Any]:
 
         elif act in ["media_play_pause", "media_next", "media_prev"]:
             cmd = (
-                "playerctl play-pause"
+                ["playerctl", "play-pause"]
                 if act == "media_play_pause"
-                else "playerctl next"
+                else ["playerctl", "next"]
                 if act == "media_next"
-                else "playerctl previous"
+                else ["playerctl", "previous"]
             )
-            subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=3)  # nosec B602 - cmd from fixed allowlist map above
+            ok, detail = _run_first_success([cmd], timeout=3)
+            if not ok:
+                return {
+                    "status": "error",
+                    "message": f"Gagal menjalankan perintah media '{act}': {detail}",
+                }
             return {
                 "status": "success",
                 "message": f"🎵 Perintah media '{act}' berhasil dieksekusi.",
             }
 
         elif act == "wifi_scan":
+            if shutil.which("nmcli") is None:
+                return {"status": "error", "message": "nmcli tidak tersedia di sistem."}
             res = subprocess.run(
-                "nmcli -f SSID,SIGNAL,SECURITY dev wifi list | head -n 12",
-                shell=True,  # nosec B602 - fixed string
+                ["nmcli", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list"],
                 capture_output=True,
                 text=True,
                 timeout=8,
             )
+            if res.returncode != 0:
+                return {
+                    "status": "error",
+                    "message": f"Gagal memindai Wi-Fi: {(res.stderr or '').strip()[:200] or 'nmcli rc=' + str(res.returncode)}",
+                }
+            lines = [ln for ln in (res.stdout or "").splitlines() if ln.strip()][:12]
             return {
                 "status": "success",
-                "wifi_networks": res.stdout.strip()
-                or "Tidak ada jaringan Wi-Fi ditemukan.",
+                "wifi_networks": "\n".join(lines) or "Tidak ada jaringan Wi-Fi ditemukan.",
             }
 
         elif act == "bluetooth_status":
-            res = subprocess.run(
-                "bluetoothctl show 2>/dev/null | grep -E 'Name|Powered|Discoverable'; bluetoothctl devices 2>/dev/null",
-                shell=True,  # nosec B602 - fixed string
-                capture_output=True,
-                text=True,
-                timeout=5,
+            if shutil.which("bluetoothctl") is None:
+                return {"status": "error", "message": "bluetoothctl tidak tersedia di sistem."}
+            res_show = subprocess.run(
+                ["bluetoothctl", "show"], capture_output=True, text=True, timeout=5
             )
+            res_dev = subprocess.run(
+                ["bluetoothctl", "devices"], capture_output=True, text=True, timeout=5
+            )
+            if res_show.returncode != 0 and res_dev.returncode != 0:
+                detail = (res_show.stderr or res_dev.stderr or "").strip()[:200]
+                return {
+                    "status": "error",
+                    "message": f"Gagal membaca status Bluetooth: {detail or 'bluetoothctl gagal'}",
+                }
+            show_lines = [
+                ln.strip()
+                for ln in (res_show.stdout or "").splitlines()
+                if any(k in ln for k in ("Name", "Powered", "Discoverable"))
+            ]
+            dev_lines = [ln.strip() for ln in (res_dev.stdout or "").splitlines() if ln.strip()]
+            output = "\n".join([*show_lines, *dev_lines]).strip()
             return {
                 "status": "success",
-                "bluetooth": res.stdout.strip() or "Bluetooth tidak aktif.",
+                "bluetooth": output or "Bluetooth tidak aktif.",
             }
 
         elif act == "battery_status":
@@ -138,5 +205,5 @@ def control_linux_hardware(action: str, value: str = "") -> dict[str, Any]:
             "status": "error",
             "message": f"Aksi hardware '{action}' tidak dikenal.",
         }
-    except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError) as e:
+    except _CMD_ERR as e:
         return {"status": "error", "message": str(e)}

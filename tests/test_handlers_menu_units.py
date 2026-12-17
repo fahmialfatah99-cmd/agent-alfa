@@ -321,21 +321,16 @@ async def test_wa_status_running_and_stopped(_menu_env, monkeypatch):
     assert "STOPPED (Mati)" in _menu_env[-1]["text"]
 
 
-async def test_wa_restart_start_stop(_menu_env, monkeypatch):
-    wa = MagicMock(side_effect=lambda act: {"message": f"{act} diproses"})
+async def test_wa_restart_start_stop_callbacks_removed(_menu_env, monkeypatch):
+    """Callback restart/start/stop WA sudah dihapus: tidak boleh memanggil kontrol service."""
+    wa = MagicMock()
     monkeypatch.setattr("alfa.tools.manage_wa_sheets_bot", wa)
 
-    for data, action in (
-        ("btn_wa_restart", "restart"),
-        ("btn_wa_start", "start"),
-        ("btn_wa_stop", "stop"),
-    ):
+    for data in ("btn_wa_restart", "btn_wa_start", "btn_wa_stop"):
         upd, ctx = MagicMock(), MagicMock()
         await h._dispatch_menu_callback(upd, ctx, data, 77, 42)
-        assert wa.call_args.args == (action,), data
-    assert "restart diproses" in _menu_env[-3]["text"]
-    assert "start diproses" in _menu_env[-2]["text"]
-    assert "stop diproses" in _menu_env[-1]["text"]
+    assert wa.call_count == 0
+    assert _menu_env == []
 
 
 # ── handle_callback_query: gate & reset budget ───────────────────────────────

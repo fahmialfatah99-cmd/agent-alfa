@@ -302,8 +302,18 @@ async def get_wa_reports():
         "spreadsheet_id": google_sheets.get_spreadsheet_id(),
         "formats": formats_data,
         "total_recorded": len(reports_data),
-        "pending_queue_count": 0,
         "reports": reports_data,
+    }
+
+
+@router.get("/api/wa/spreadsheet-id", dependencies=[Depends(require_admin)])
+async def get_wa_spreadsheet_id():
+    """Return active Google Sheets spreadsheet ID for dashboard UI."""
+    from alfa.integrations import google_sheets
+
+    return {
+        "status": "success",
+        "spreadsheet_id": google_sheets.get_spreadsheet_id(),
     }
 
 

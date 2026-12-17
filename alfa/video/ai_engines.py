@@ -50,6 +50,7 @@ def _veo_api_request(
             data = json.loads(resp.read().decode("utf-8"))
             return data if isinstance(data, dict) else {}
     except urllib.error.HTTPError as e:
+        body = ""
         try:
             body = e.read().decode("utf-8", errors="replace")
             msg = json.loads(body).get("error", {}).get("message", body)
@@ -477,14 +478,20 @@ def _generate_cloud_ai_video(
     output_filename: str | None,
 ) -> dict[str, Any]:
     """
-    Dispatcher for Cloud AI Video Generation APIs (Kling, Luma, Runway, Fal.ai, Replicate).
+    Dispatcher for cloud AI video engines that are not implemented yet.
+
+    Kling, Luma, Runway, Fal.ai, and Replicate are advertised by the UI but
+    have no real API integration in this codebase. Return an honest error
+    instead of pretending a request is pending.
     """
-    logger.info(f"Dispatching Cloud AI Video Request to {engine}...")
-    # Cloud AI logic template ready to execute with user's specific endpoint/token
+    logger.warning("Cloud AI video engine '%s' is not implemented.", engine)
     return {
-        "status": "pending_api_dispatch",
+        "status": "not_implemented",
         "engine": engine,
         "product_name": product_name,
         "visual_prompt": visual_prompt,
-        "message": f"Konektor Cloud AI Video ({engine.upper()}) siap menerima API Key dan menghasilkan video generatif.",
+        "message": (
+            f"Engine video cloud '{engine.upper()}' belum diimplementasikan. "
+            "Tidak ada video yang dibuat. Gunakan engine lokal atau Google Veo."
+        ),
     }

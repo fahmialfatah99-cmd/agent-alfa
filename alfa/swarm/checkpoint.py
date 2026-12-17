@@ -36,9 +36,13 @@ class SwarmCheckpoint:
         deliverables: list[str] | None = None,
         error_log: list[dict[str, Any]] | None = None,
         status: str = "running",
-        resume_count: int = 0,
+        resume_count: int | None = None,
     ) -> str:
-        """Save or update a checkpoint. Returns the checkpoint file path."""
+        """Save or update a checkpoint. Returns the checkpoint file path.
+
+        ``resume_count=None`` mempertahankan nilai checkpoint lama (bila ada),
+        sehingga penyimpanan progres internal tidak mereset hitungan resume.
+        """
         path = SwarmCheckpoint._path(session_id)
         existing = {}
         if os.path.exists(path):
@@ -47,6 +51,12 @@ class SwarmCheckpoint:
                     existing = json.load(f)
             except (OSError, ValueError, TypeError):
                 pass
+
+        if resume_count is None:
+            try:
+                resume_count = int(existing.get("resume_count", 0) or 0)
+            except (TypeError, ValueError):
+                resume_count = 0
 
         state = {
             "session_id": session_id,

@@ -173,6 +173,8 @@ async def test_qa_pass_first_round(_engine_clean, monkeypatch):
     assert _phases(res) == ["main", "main", "qa_round_1"]
     assert res["consensus"].startswith("KONSENSUS SELESAI")
     assert res["action_plan"].startswith("ACTION PLAN")
+    assert res["qa_status"] == "passed"
+    assert res["qa_zero_bug"] is True
 
 
 async def test_qa_fail_then_fix_then_pass(_engine_clean, monkeypatch):
@@ -209,6 +211,10 @@ async def test_qa_rounds_exhausted_logs_warning(_engine_clean, monkeypatch):
         if "Batas putaran QA habis" in str(c.args[1])
     ]
     assert warn, "Harus ada peringatan batas putaran QA"
+    # Perbaikan putaran terakhir belum diuji ulang — laporkan jujur, bukan klaim zero bug.
+    assert res["qa_status"] == "exhausted"
+    assert res["qa_zero_bug"] is False
+    assert "BELUM diverifikasi ulang" in res["verification_note"]
 
 
 async def test_qa_budget_stops_loop(_engine_clean, monkeypatch):

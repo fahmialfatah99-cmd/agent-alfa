@@ -18,7 +18,6 @@ from alfa.bot.config import (
     ALLOWED_USER_IDS,
     OWNER_NAME,
     _main_brain_gemini_model,
-    gemini_client,
     resolve_main_gemini,
 )
 from alfa.bot.helpers import safe_send_message
@@ -215,8 +214,15 @@ async def proactive_cron_watchdog_loop(application: Application):
 
                 if not chat_id:
                     logger.warning(
-                        f"Cron task #{job_id} '{title}' has no valid chat_id; skipped execution."
+                        f"Cron task #{job_id} '{title}' has no valid chat_id; "
+                        "menonaktifkan job agar tidak dicek berulang-ulang."
                     )
+                    try:
+                        await database.disable_cron_job(job_id)
+                    except _PROACTIVE_ERR as exc:
+                        logger.error(
+                            f"Gagal menonaktifkan cron task #{job_id}: {exc}"
+                        )
                     continue
 
                 logger.info(
@@ -675,7 +681,7 @@ async def proactive_ambient_agent_loop(application: Application):
                         except (ValueError, TypeError):
                             pass
 
-                    if should_evaluate and gemini_client and ALLOWED_USER_IDS:
+                    if should_evaluate and ALLOWED_USER_IDS:
                         target_user = ALLOWED_USER_IDS[0]
                         day_names = [
                             "Senin",
@@ -961,14 +967,13 @@ async def proactive_ecosystem_watchdog_loop(application: Application):
                             logger.warning(
                                 f"🚨 WhatsApp logged out! Sending instant alarm to Telegram user {primary_uid}..."
                             )
-                            alarm_text = (
-                                "🚨 **ALARM: WhatsApp Web Logout / Sesi Terputus!**\n\n"
-                                "Bot mendeteksi sesi WhatsApp kamu telah keluar (*logged out*).\n"
-                                "📲 **QR Code baru telah siap!** Silakan scan QR code di atas atau buka di browser:\n"
-                                "👉 [http://localhost:8080](http://localhost:8080) (Tab Services Hub)\n\n"
-                                "Ketik `/wa` untuk kontrol penuh."
-                            )
                             if qr_str:
+                                alarm_text = (
+                                    "🚨 **ALARM: WhatsApp Web Logout / Sesi Terputus!**\n\n"
+                                    "Bot mendeteksi sesi WhatsApp kamu telah keluar (*logged out*).\n"
+                                    "📲 **QR Code baru tersedia** dan dikirim bersama pesan ini.\n\n"
+                                    "Ketik `/wa` untuk kontrol penuh."
+                                )
                                 import qrcode
 
                                 img = qrcode.make(qr_str)
@@ -984,6 +989,12 @@ async def proactive_ecosystem_watchdog_loop(application: Application):
                                     parse_mode="Markdown",
                                 )
                             else:
+                                alarm_text = (
+                                    "🚨 **ALARM: WhatsApp Web Logout / Sesi Terputus!**\n\n"
+                                    "Bot mendeteksi sesi WhatsApp kamu telah keluar (*logged out*).\n"
+                                    "⚠️ QR Code belum tersedia dari service WhatsApp.\n\n"
+                                    "Ketik `/wa` untuk melihat status dan kontrol penuh."
+                                )
                                 await application.bot.send_message(
                                     chat_id=primary_uid,
                                     text=alarm_text,

@@ -163,13 +163,18 @@ export async function startAntigravityLogin() {
 export async function removeAntigravityAccount(name) {
     if (!confirm('Hapus akun "' + name + '" dari gateway?')) return;
     try {
-        await fetch('/api/antigravity/logout', {
+        const res = await fetch('/api/antigravity/logout', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name })
         });
-        showToast('Akun dihapus.', 'success');
-        fetchAntigravityAccounts();
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.status === 'success') {
+            showToast('Akun dihapus.', 'success');
+            fetchAntigravityAccounts();
+        } else {
+            showToast(data.message || data.detail || `Gagal menghapus akun (HTTP ${res.status}).`, 'error');
+        }
     } catch (err) { showToast('Error: ' + err.message, 'error'); }
 }
 
@@ -2892,13 +2897,26 @@ export async function saveCustomAgentForm(e) {
 }
 
 export async function toggleAgent(id) {
+    const agent = (allAgentsData || []).find((a) => a.id === id);
+    if (!agent) {
+        showToast('Agent tidak ditemukan.', 'error');
+        return;
+    }
+    const next = !(agent.is_enabled !== 0);
     try {
         const res = await fetch(`/api/agents/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ is_enabled: 0 })
+            body: JSON.stringify({ is_enabled: next ? 1 : 0 })
         });
-        fetchAgents();
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.status === 'success') {
+            agent.is_enabled = next ? 1 : 0;
+            showToast(`Agent "${agent.name}" ${next ? 'diaktifkan' : 'dinonaktifkan'}.`, 'success');
+            fetchAgents();
+        } else {
+            showToast(data.message || data.detail || `Gagal mengubah status agent (HTTP ${res.status}).`, 'error');
+        }
     } catch (err) {
         showToast(`Toggle gagal: ${err.message}`, 'error');
     }
@@ -2908,8 +2926,13 @@ async function deleteAgent(id, name) {
     if (!confirm(`Hapus agent '${name}' dari AI Workforce?`)) return;
     try {
         const res = await fetch(`/api/agents/${id}`, { method: 'DELETE' });
-        showToast(`Agent '${name}' dihapus`, 'info');
-        fetchAgents();
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.status === 'success') {
+            showToast(`Agent '${name}' dihapus`, 'info');
+            fetchAgents();
+        } else {
+            showToast(data.message || data.detail || `Hapus gagal (HTTP ${res.status}).`, 'error');
+        }
     } catch (err) {
         showToast(`Hapus gagal: ${err.message}`, 'error');
     }

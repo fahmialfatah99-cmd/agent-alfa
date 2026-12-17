@@ -157,13 +157,23 @@ async def render_cloud_hub(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # Drive summary
     drive_conn = "🔴 Mati"
     drive_user = "-"
+    drive_mounts: list[dict[str, Any]] = []
     try:
         dst = gdrive_status()
+        drive_mounts = dst.get("mounted_drives") or []
         if dst.get("status") == "success" and dst.get("connected"):
             drive_conn = "🟢 Terhubung"
             drive_user = dst.get("user", {}).get("displayName") or dst.get("user", {}).get("emailAddress", "OK")
     except _CM_API_ERR as exc:
         logger.debug("Kegagalan tak terduga di render_cloud_hub: %s", exc)
+
+    if drive_mounts:
+        mount_line = ", ".join(
+            f"`{m.get('name')}` {'🟢' if m.get('active') else '⚪'}"
+            for m in drive_mounts
+        )
+    else:
+        mount_line = "Tidak ada mount lokal terdeteksi"
 
     text = (
         "☁️ **Google Cloud Services Agent**\n\n"
@@ -175,7 +185,7 @@ async def render_cloud_hub(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         f"📁 **Google Drive Cloud:**\n"
         f"• Status: {drive_conn}\n"
         f"• Akun: `{_esc(drive_user[:35])}`\n"
-        f"• Mount Lokal: `GDrive1` (Aktif 🟢)\n\n"
+        f"• Mount Lokal: {mount_line}\n\n"
         "Pilih layanan di bawah untuk melihat file dan isi data:"
     )
 
@@ -495,15 +505,29 @@ async def render_drive_home(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     kb = [
         [InlineKeyboardButton("☁️ Jelajahi Cloud Drive (API)", callback_data="cx|dr|c|0|all")],
-        [
-            InlineKeyboardButton("💾 GDrive1 (Lokal)", callback_data="cx|dr|m|1|0|0"),
-            InlineKeyboardButton("💾 GDrive2 (Lokal)", callback_data="cx|dr|m|2|0|0"),
-        ],
+    ]
+    mount_buttons = []
+    for m in mounts:
+        name = str(m.get("name") or "")
+        if not name.startswith("GDrive"):
+            continue
+        try:
+            idx = int(name.replace("GDrive", ""))
+        except ValueError:
+            continue
+        mount_buttons.append(
+            InlineKeyboardButton(
+                f"💾 {name} (Lokal)", callback_data=f"cx|dr|m|{idx}|0|0"
+            )
+        )
+    if mount_buttons:
+        kb.append(mount_buttons)
+    kb.append(
         [
             InlineKeyboardButton("📊 Buka Google Sheets", callback_data="cx|sh|home"),
             InlineKeyboardButton("🔄 Refresh", callback_data="cx|dr|home"),
-        ],
-    ]
+        ]
+    )
     if def_folder_url:
         kb.insert(1, [InlineKeyboardButton(f"🌐 Buka Folder '{def_folder}' di Web", url=def_folder_url)])
 
@@ -811,7 +835,7 @@ async def render_mounted_file_detail(
         f"• **Nama File:** `{_esc(fname)}`\n"
         f"• **Ukuran:** `{size_str}`\n"
         f"• **Path:**\n`{_esc(fpath)}`\n\n"
-        "💡 _File ini tersinkronisasi otomatis via rclone/mount ke Google Drive cloud._"
+        "💡 _File ini dibaca langsung dari mount lokal `~/GDrive{idx}`. Sinkronisasi ke cloud hanya terjadi bila mount rclone/FUSE aktif._".format(idx=drive_idx)
     )
 
     kb = [

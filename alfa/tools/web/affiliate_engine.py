@@ -40,8 +40,8 @@ def init_affiliate_tables():
         commission_rate TEXT,
         affiliate_url TEXT NOT NULL,
         image_url TEXT,
-        rating REAL DEFAULT 4.9,
-        sold_count TEXT DEFAULT '1000+',
+        rating REAL,
+        sold_count TEXT,
         notes TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -150,11 +150,11 @@ Voiceover: "Ini dia {product_name}! Desainnya compact banget dan fiturnya benera
 On-Screen Text: "Harga Normal {original_price} ❌ Drop jadi {discount_price} ✅"
 
 [00:15 - 00:25] 💡 DEMO REAL & BENEFIT (Visual: Tunjukkan produk saat dipakai nyata dan hasilnya memuaskan):
-Voiceover: "Materialnya kokoh, gampang dipakai, dan praktis dibawa ke mana-mana. Bintang 4.9 dari ribuan pembeli, jadi gak usah ragu lagi sama kualitasnya."
-On-Screen Text: "Rating 4.9 ⭐ (Ribuan Terjual)"
+Voiceover: "Materialnya kokoh, gampang dipakai, dan praktis dibawa ke mana-mana. Cek rating dan ulasan asli pembeli di halaman produk sebelum checkout."
+On-Screen Text: "CEK RATING & ULASAN ASLI DI HALAMAN PRODUK"
 
 [00:25 - 00:35] 🚀 CALL TO ACTION (Visual: Arahkan jari ke keranjang kuning / bio link):
-Voiceover: "Mumpung lagi flash sale dan gratis ongkir, langsung klik keranjang kuning di kiri bawah atau cek bio nomor 1 sebelum voucher habis ya!"
+Voiceover: "Kalau sedang ada promo, langsung klik keranjang kuning di kiri bawah atau cek bio nomor 1. Klaim voucher yang tersedia sebelum habis ya!"
 On-Screen Text: "KLIK KERANJANG KUNING / LINK DI BIO NOMOR 1 👇🔥"
 """
 
@@ -165,14 +165,14 @@ On-Screen Text: "KLIK KERANJANG KUNING / LINK DI BIO NOMOR 1 👇🔥"
     telegram_card = f"""🔥 *RACUN DISKON SPESIAL HARI INI!* 🔥
 
 📦 *{product_name}*
-⭐ *Rating:* 4.9 / 5.0 | *Terjual:* 2.500+ Pcs
 
 💡 *Keunggulan Utama:*
 • {feat_bullet}
 
 💰 *Harga Normal:* ~{original_price}~
-🏷️ *Harga Flash Sale:* *{discount_price}* (Hemat Gila!)
-🚚 *Voucher:* Gratis Ongkir Xtra + Cashback
+🏷️ *Harga Promo:* *{discount_price}*
+
+⭐ _Cek rating, jumlah terjual, dan voucher yang tersedia langsung di halaman produk._
 
 👉 *Serbu link diskon resmi di sini:*
 🛒 [KLIK DISINI UNTUK BELI SEBELUM HABIS]({affiliate_link})
@@ -185,37 +185,37 @@ On-Screen Text: "KLIK KERANJANG KUNING / LINK DI BIO NOMOR 1 👇🔥"
 {product_name} - {key_features}
 
 ❌ Harga normal: {original_price}
-✅ Harga flash sale: {discount_price} (Hemat gila!)
+✅ Harga promo: {discount_price}
 
-⭐ Rating 4.9/5 dari 2.500+ pembeli
-🚚 Gratis ongkir + voucher cashback tersedia
+⭐ Cek rating dan ulasan asli pembeli di halaman produk.
+🎟️ Klaim voucher yang tersedia di halaman produk.
 
-Stok flash sale sangat terbatas. Checkout sekarang sebelum kehabisan!
+Stok dan harga promo dapat berubah. Checkout setelah memeriksa detail produk.
 🛒 {affiliate_link}"""
 
     # 4. WhatsApp Community Broadcast
     feat_check = key_features.replace(",", "\n✅ ")
     wa_broadcast = f"""Halo semuanya! Buat yang kemarin nanyain rekomendasi *{product_name}*, kebetulan lagi ada promo flash sale parah hari ini! 😱🔥
 
-Biasanya harganya {original_price}, hari ini cuma *{discount_price}* + gratis ongkir!
+Biasanya harganya {original_price}, hari ini cuma *{discount_price}*!
 
 Fitur andalannya:
 ✅ {feat_check}
 
-Udah bintang 4.9 dan ribuan orang udah checkout.
+Cek rating, ulasan asli, dan voucher yang tersedia di halaman produk.
 
-Yang mau amankan diskonnya sebelum kuponnya abis, langsung klik link ini ya:
+Yang mau amankan harganya sebelum promo berubah, langsung klik link ini ya:
 👇👇
 {affiliate_link}
 
-(Jangan lupa klaim voucher gratis ongkirnya di halaman produk ya! 👍)"""
+(Jangan lupa cek voucher yang tersedia di halaman produk ya! 👍)"""
 
     # 4. Laguna Spill Link Auto-Reply Templates
     spill_replies = [
-        f"Halo kak! Ini link resminya yang lagi diskon {discount_price} + gratis ongkir ya 👉 {affiliate_link} 🥰",
-        f"Spill link siap kak! Langsung checkout di sini sebelum flash sale selesai ya kak 👉 {affiliate_link} 🔥",
-        f"Produk originalnya yang ini ya kak: {affiliate_link} . Jangan lupa klaim voucher tokonya ya kak! ✨",
-        f"Ada di link ini ya kak 👉 {affiliate_link} . Lagi promo hemat dari {original_price} jadi {discount_price} kak! 👍",
+        f"Halo kak! Ini link produknya yang sedang promo {discount_price} ya 👉 {affiliate_link} 🥰",
+        f"Spill link siap kak! Cek detail dan stok di sini ya 👉 {affiliate_link} 🔥",
+        f"Produknya ada di link ini ya kak: {affiliate_link} . Jangan lupa cek voucher yang tersedia! ✨",
+        f"Ada di link ini ya kak 👉 {affiliate_link} . Harga promo dari {original_price} jadi {discount_price}, cek dulu detailnya! 👍",
     ]
 
     # 5. Master AI Video Generation Prompt (For Sora, Kling, Runway Gen-3, Luma Dream Machine, Pika)
@@ -447,21 +447,24 @@ def broadcast_affiliate_deal(
         except Exception as e:
             results["telegram"] = {"status": "error", "message": str(e)}
 
-    # 2. WhatsApp
+    # 2. WhatsApp — belum ada pengiriman broadcast nyata. Jangan klaim "ready".
     if "whatsapp" in channels:
         try:
             from alfa import tools
 
             wa_status = tools.manage_wa_sheets_bot("status")
             results["whatsapp"] = {
-                "status": "ready",
+                "status": "not_implemented",
                 "wa_bot_status": wa_status.get("status", "unknown"),
-                "message": "Broadcast template siap dikirim via WhatsApp bot.",
+                "message": (
+                    "Pengiriman broadcast WhatsApp belum diimplementasikan. "
+                    "Template teks tersedia, tetapi tidak ada pesan yang dikirim."
+                ),
             }
         except Exception as e:
             results["whatsapp"] = {"status": "error", "message": str(e)}
 
-    any_success = any(r.get("status") in ("success", "ready") for r in results.values())
+    any_success = any(r.get("status") == "success" for r in results.values())
     return {
         "status": "success" if any_success else "error",
         "product_name": product_name,

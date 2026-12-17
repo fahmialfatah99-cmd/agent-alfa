@@ -710,11 +710,16 @@ def _bridge_fixture(monkeypatch):
 
 def test_slash_tanya(monkeypatch):
     client, tree = _bridge_fixture(monkeypatch)
+    monkeypatch.setattr(db, "_owner_ids", lambda: {1})
     monkeypatch.setattr(db, "_run_single", AsyncMock(return_value="balasan"))
     interaction = _FakeInteraction()
     asyncio.run(tree.commands["tanya"](interaction, "halo"))
     assert interaction.response.deferred
     assert interaction.followup.sent == ["balasan"]
+
+    non_owner = _FakeInteraction(user_id=2)
+    asyncio.run(tree.commands["tanya"](non_owner, "halo"))
+    assert non_owner.response.sent[0][1] is True
 
 
 def test_slash_swarm_owner_and_non_owner(monkeypatch):
@@ -733,6 +738,7 @@ def test_slash_swarm_owner_and_non_owner(monkeypatch):
 
 def test_slash_misi_reads_checkpoints(monkeypatch, tmp_path):
     client, tree = _bridge_fixture(monkeypatch)
+    monkeypatch.setattr(db, "_owner_ids", lambda: {1})
     from alfa.swarm import checkpoint
 
     monkeypatch.setattr(checkpoint, "CHECKPOINT_DIR", str(tmp_path))
@@ -756,6 +762,7 @@ def test_slash_misi_reads_checkpoints(monkeypatch, tmp_path):
 
 def test_slash_misi_empty(monkeypatch, tmp_path):
     client, tree = _bridge_fixture(monkeypatch)
+    monkeypatch.setattr(db, "_owner_ids", lambda: {1})
     from alfa.swarm import checkpoint
 
     monkeypatch.setattr(checkpoint, "CHECKPOINT_DIR", str(tmp_path))
@@ -801,6 +808,7 @@ def test_slash_gabung_error(monkeypatch):
 
 def test_slash_situs(monkeypatch):
     client, tree = _bridge_fixture(monkeypatch)
+    monkeypatch.setattr(db, "_owner_ids", lambda: {1})
     import alfa.tools as tools
 
     monkeypatch.setattr(

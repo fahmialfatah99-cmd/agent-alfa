@@ -1128,10 +1128,15 @@ def test_superpowers_list_and_detail(client, tmp_path, monkeypatch):
     entry = next(s for s in out["skills"] if s["id"] == "brainstorming")
     assert entry["description"] == "Skill deskripsi"
     assert entry["file_count"] >= 2
+    # Skill di disk bukan berarti otomatis di-inject ke semua agent.
+    assert entry["is_active_all_agents"] is False
+    assert out["applied_units"] == []
+    assert out["skills_dir"] == str(skills)
 
     out = client.get("/api/skills/superpowers/brainstorming").json()
     assert out["status"] == "success"
     assert "ref.md" in out["reference_files"]
+    assert out["applied_to_all_agents"] is False
     assert client.get("/api/skills/superpowers/nope").status_code == 404
 
 
@@ -1144,6 +1149,9 @@ def test_superpowers_fallback_dirs(client, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "nohome"))
     out = client.get("/api/skills/superpowers").json()
     assert out["total_skills"] == 0
+    assert out["skills_dir"] is None
+    # Tidak boleh memakai path hardcoded Windows yang tidak ada di host.
+    assert not any("C:\\" in p for p in out["searched_dirs"])
 
 
 def test_ui_ux_endpoints(client, monkeypatch):
