@@ -2,6 +2,9 @@
 
 import asyncio
 import json
+import re
+import secrets
+import shlex
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -108,6 +111,59 @@ def _origin_allowed(websocket) -> bool:
     return origin_host in ("localhost", "127.0.0.1", "::1", "[::1]")
 
 
+def _ws_token(websocket: WebSocket) -> str:
+    token = websocket.query_params.get("token") or websocket.headers.get(
+        "X-Session-Token"
+    )
+    return str(token) if token else ""
+
+
+def _ws_session_user(websocket: WebSocket) -> dict[str, Any] | None:
+    """Resolve user WS: token/session saat auth aktif; localhost saat tanpa token."""
+    if not DASHBOARD_AUTH_TOKEN:
+        ip = _ws_client_ip(websocket)
+        if not _is_loopback_ip(ip):
+            logger.warning(
+                f"[SECURITY] WebSocket ditolak: mode tanpa-token hanya boleh dari "
+                f"localhost, received ip={ip!r}"
+            )
+            return None
+        if not _origin_allowed(websocket):
+            logger.warning("[SECURITY] WebSocket ditolak: origin tidak diperbolehkan")
+            return None
+        return {"user_id": 0, "username": "local", "is_admin": True}
+
+    token = _ws_token(websocket)
+    if token and secrets.compare_digest(token, DASHBOARD_AUTH_TOKEN):
+        if not _origin_allowed(websocket):
+            logger.warning("[SECURITY] WebSocket ditolak: origin tidak diperbolehkan")
+            return None
+        return {"user_id": 0, "username": "admin_legacy", "is_admin": True}
+
+    from alfa.dashboard.routes.auth import validate_session
+
+    if token:
+        user = validate_session(token)
+        if user:
+            if not _origin_allowed(websocket):
+                logger.warning(
+                    "[SECURITY] WebSocket ditolak: origin tidak diperbolehkan"
+                )
+                return None
+            return dict(user)
+    cookie_token = websocket.cookies.get("session_token")
+    if cookie_token:
+        user = validate_session(cookie_token)
+        if user:
+            if not _origin_allowed(websocket):
+                logger.warning(
+                    "[SECURITY] WebSocket ditolak: origin tidak diperbolehkan"
+                )
+                return None
+            return dict(user)
+    return None
+
+
 def _is_ws_authorized(websocket: WebSocket) -> bool:
     """Verifikasi akses WS: token/session saat auth aktif; localhost-only saat tidak.
 
@@ -116,53 +172,74 @@ def _is_ws_authorized(websocket: WebSocket) -> bool:
     - ``DASHBOARD_AUTH_TOKEN`` kosong: koneksi hanya dipercayai dari loopback
       (127.0.0.1) dengan Origin sah. Klien jaringan lain ditolak.
     """
-    if not DASHBOARD_AUTH_TOKEN:
-        ip = _ws_client_ip(websocket)
-        if not _is_loopback_ip(ip):
-            logger.warning(
-                f"[SECURITY] WebSocket ditolak: mode tanpa-token hanya boleh dari "
-                f"localhost, received ip={ip!r}"
-            )
-            return False
-        if not _origin_allowed(websocket):
-            logger.warning("[SECURITY] WebSocket ditolak: origin tidak diperbolehkan")
-            return False
-        return True
+    return _ws_session_user(websocket) is not None
 
-    token = websocket.query_params.get("token") or websocket.headers.get(
-        "X-Session-Token"
-    )
-    if token == DASHBOARD_AUTH_TOKEN:
-        return _origin_allowed(websocket)
-    from alfa.dashboard.routes.auth import validate_session
 
-    if token and validate_session(token):
-        return _origin_allowed(websocket)
-    cookie_token = websocket.cookies.get("session_token")
-    if cookie_token and validate_session(cookie_token):
-        return _origin_allowed(websocket)
-    return False
+def _is_ws_admin(websocket: WebSocket) -> bool:
+    user = _ws_session_user(websocket)
+    return bool(user and user.get("is_admin"))
+
+
+_SHELL_OPERATORS = frozenset(
+    {"|", "||", "&&", ";", "&", "<", ">", ">>", "<<", "<<<", "(", ")"}
+)
+_TERMINAL_SEND_ERRORS = (
+    WebSocketDisconnect,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+)
+
+
+def _split_terminal_command(command: str) -> list[str]:
+    """Tokenisasi perintah tanpa shell; tolak operator/pipe/redirect."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    tokens = list(lexer)
+    if not tokens:
+        return []
+    for token in tokens:
+        if token in _SHELL_OPERATORS or (
+            token and all(ch in "();<>|&" for ch in token)
+        ):
+            message = f"Operator shell '{token}' tidak didukung terminal aman."
+            raise ValueError(message)
+    return tokens
 
 
 @websocket_router.websocket("/ws/terminal")
 async def ws_terminal_endpoint(websocket: WebSocket):
-    """Interactive command-line execution and streaming terminal."""
+    """Interactive command-line execution and streaming terminal (admin-only)."""
     if not _is_ws_authorized(websocket):
         await websocket.close(code=1008, reason="Unauthorized")
         return
+    if not _is_ws_admin(websocket):
+        await websocket.close(code=1008, reason="Admin only")
+        return
+
+    async def _send(payload: dict[str, Any]) -> bool:
+        try:
+            await websocket.send_text(json.dumps(payload))
+        except _TERMINAL_SEND_ERRORS:
+            return False
+        return True
 
     await ws_manager.connect(websocket, channel="terminal")
-    await ws_manager.send_personal_message(
-        {"type": "output", "data": "ALFA Sovereign Terminal Session Connected\r\n"},
-        websocket,
-    )
-
     try:
+        if not await _send(
+            {"type": "output", "data": "ALFA Sovereign Terminal Session Connected\r\n"}
+        ):
+            return
         while True:
             raw_data = await websocket.receive_text()
             try:
                 msg = json.loads(raw_data)
-                command = msg.get("command", "").strip()
+                command = (
+                    str(msg.get("command", "")).strip()
+                    if isinstance(msg, dict)
+                    else ""
+                )
             except (ValueError, TypeError, AttributeError):
                 command = raw_data.strip()
 
@@ -170,13 +247,38 @@ async def ws_terminal_endpoint(websocket: WebSocket):
                 continue
 
             if command == "ping":
-                await ws_manager.send_personal_message({"type": "pong"}, websocket)
+                if not await _send({"type": "pong"}):
+                    break
                 continue
 
-            # Execute bash command asynchronously and stream stdout/stderr
+            from alfa.security.command_policy import check_agent_command
+
+            denial = check_agent_command(command)
+            if denial:
+                if not await _send(
+                    {"type": "error", "data": f"Command rejected: {denial}\r\n"}
+                ):
+                    break
+                if not await _send({"type": "exit", "code": 126}):
+                    break
+                continue
             try:
-                proc = await asyncio.create_subprocess_shell(
-                    command,
+                argv = _split_terminal_command(command)
+            except ValueError as exc:
+                if not await _send(
+                    {"type": "error", "data": f"Command rejected: {exc}\r\n"}
+                ):
+                    break
+                if not await _send({"type": "exit", "code": 2}):
+                    break
+                continue
+            if not argv:
+                continue
+
+            proc = None
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *argv,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
                 )
@@ -184,26 +286,35 @@ async def ws_terminal_endpoint(websocket: WebSocket):
                     line = await proc.stdout.readline()
                     if not line:
                         break
-                    await ws_manager.send_personal_message(
+                    if not await _send(
                         {
                             "type": "output",
                             "data": line.decode("utf-8", errors="replace"),
-                        },
-                        websocket,
-                    )
-                await proc.wait()
-                await ws_manager.send_personal_message(
-                    {"type": "exit", "code": proc.returncode}, websocket
-                )
+                        }
+                    ):
+                        break
+                if proc.returncode is None:
+                    try:
+                        await asyncio.wait_for(proc.wait(), timeout=2.0)
+                    except TimeoutError:
+                        pass
+                if proc.returncode is None:
+                    proc.kill()
+                    await proc.wait()
+                await _send({"type": "exit", "code": proc.returncode})
             except (OSError, ValueError, RuntimeError) as e:
-                await ws_manager.send_personal_message(
-                    {"type": "error", "data": f"Execution error: {str(e)}\r\n"},
-                    websocket,
-                )
+                await _send({"type": "error", "data": f"Execution error: {str(e)}\r\n"})
+            finally:
+                if proc is not None and proc.returncode is None:
+                    try:
+                        proc.kill()
+                    except (ProcessLookupError, OSError):
+                        pass
     except WebSocketDisconnect:
-        ws_manager.disconnect(websocket, channel="terminal")
+        pass
     except (OSError, RuntimeError, ValueError, TypeError) as e:
         logger.debug(f"Terminal websocket error: {e}")
+    finally:
         ws_manager.disconnect(websocket, channel="terminal")
 
 
@@ -214,8 +325,12 @@ async def ws_logs_endpoint(websocket: WebSocket):
         await websocket.close(code=1008, reason="Unauthorized")
         return
 
+    unit = str(websocket.query_params.get("unit", "telegram-ai-bot.service"))
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@:-]*", unit):
+        await websocket.close(code=1008, reason="Invalid unit")
+        return
+
     await ws_manager.connect(websocket, channel="logs")
-    unit = websocket.query_params.get("unit", "telegram-ai-bot.service")
 
     try:
         # Stream recent logs and follow

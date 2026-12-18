@@ -16,7 +16,7 @@ services:
       - DASHBOARD_HOST=0.0.0.0
       - DASHBOARD_PORT=8080
       - DASHBOARD_AUTH_TOKEN=${DASHBOARD_AUTH_TOKEN:-}
-      - SESSION_SECRET=${SESSION_SECRET:-alfa_sovereign_secure_key}
+      - SESSION_SECRET=${SESSION_SECRET:?SESSION_SECRET wajib diset (min 32 karakter acak)}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OWNER_NAME=${OWNER_NAME:-Pemilik}
     volumes:

@@ -420,6 +420,8 @@ def require_admin(request: Request) -> dict[str, Any]:
 
 _rate_buckets: dict[str, list[float]] = {}
 _rate_lock = threading.Lock()
+_MAX_RATE_BUCKETS = 4096
+_MAX_RATE_WINDOW_SEC = 3600
 
 
 def _rate_limit(bucket: str, limit: int, window_seconds: int) -> tuple[bool, int]:
@@ -429,6 +431,22 @@ def _rate_limit(bucket: str, limit: int, window_seconds: int) -> tuple[bool, int
     now = _time.monotonic()
     with _rate_lock:
         ts = [t for t in _rate_buckets.get(bucket, []) if now - t < window_seconds]
+        if not ts:
+            _rate_buckets.pop(bucket, None)
+        if bucket not in _rate_buckets and len(_rate_buckets) >= _MAX_RATE_BUCKETS:
+            stale = [
+                k
+                for k, stamps in _rate_buckets.items()
+                if not stamps or now - stamps[-1] >= _MAX_RATE_WINDOW_SEC
+            ]
+            for k in stale:
+                _rate_buckets.pop(k, None)
+            if len(_rate_buckets) >= _MAX_RATE_BUCKETS:
+                oldest = min(
+                    _rate_buckets,
+                    key=lambda k: _rate_buckets[k][-1] if _rate_buckets[k] else 0.0,
+                )
+                _rate_buckets.pop(oldest, None)
         if len(ts) >= limit:
             retry = int(window_seconds - (now - ts[0])) + 1
             _rate_buckets[bucket] = ts
@@ -612,8 +630,12 @@ class DashboardAuthMiddleware(BaseHTTPMiddleware):
             "/api/auth/login",
             "/api/auth/register",
             "/api/mcp/oauth/callback",
-            "/api/v1/webhook",
-            "/api/wa/parse-material",
+            # Endpoint webhook memakai verifikasi secret/signature sendiri.
+            # Wajib path PERSIS (bukan prefix /api/v1/webhook) agar endpoint
+            # lain di bawah /api/v1 tidak ikut terbuka.
+            "/api/v1/webhook/status",
+            "/api/v1/webhook/trigger",
+            "/api/v1/webhook/github",
             # Passkey LOGIN ceremony — harus publik, karena user belum punya
             # session saat memulai autentikasi.
             "/api/auth/webauthn/login/options",
@@ -629,7 +651,9 @@ class DashboardAuthMiddleware(BaseHTTPMiddleware):
         auth_header = request.headers.get("Authorization", "")
         if not session_token and auth_header.startswith("Bearer "):
             candidate = auth_header[7:]
-            if candidate != DASHBOARD_AUTH_TOKEN:
+            if not DASHBOARD_AUTH_TOKEN or not secrets.compare_digest(
+                candidate, DASHBOARD_AUTH_TOKEN
+            ):
                 session_token = candidate
 
         if session_token:
@@ -640,9 +664,10 @@ class DashboardAuthMiddleware(BaseHTTPMiddleware):
 
         # Fallback ke DASHBOARD_AUTH_TOKEN legacy mode
         if DASHBOARD_AUTH_TOKEN:
-            auth_header = request.headers.get("Authorization", "")
             authorized = False
-            if auth_header == f"Bearer {DASHBOARD_AUTH_TOKEN}":
+            if auth_header.startswith("Bearer ") and secrets.compare_digest(
+                auth_header[7:], DASHBOARD_AUTH_TOKEN
+            ):
                 authorized = True
             elif auth_header.startswith("Basic "):
                 try:

@@ -27,7 +27,72 @@ TEMPLATES_DIR = str(REPO_ROOT / "templates")
 STATIC_DIR = str(REPO_ROOT / "static")
 
 DASHBOARD_AUTH_TOKEN = os.getenv("DASHBOARD_AUTH_TOKEN", "").strip()
-SESSION_SECRET = os.getenv("SESSION_SECRET", secrets.token_hex(32))
+
+_WEAK_SESSION_SECRETS = frozenset(
+    {
+        "alfa_sovereign_secure_key",
+        "changeme",
+        "secret",
+        "dev-secret",
+        "session-secret",
+    }
+)
+
+
+def _load_session_secret() -> str:
+    """Muat SESSION_SECRET yang stabil; fallback ke file privat 0600.
+
+    Secret acak per proses membuat semua cookie sesi mati setiap restart.
+    Bila env SESSION_SECRET tidak diset, secret dibuat sekali di
+    ``~/.alfa/session_secret`` (mode 0600) dan dipakai ulang.
+    """
+    env_secret = os.getenv("SESSION_SECRET", "").strip()
+    if env_secret:
+        if env_secret in _WEAK_SESSION_SECRETS or len(env_secret) < 32:
+            logger.warning(
+                "SESSION_SECRET lemah/pendek; gunakan minimal 32 karakter acak."
+            )
+        return env_secret
+
+    secret_path = Path(os.path.expanduser("~/.alfa/session_secret"))
+    generated = secrets.token_hex(32)
+    try:
+        if secret_path.exists():
+            stored = secret_path.read_text(encoding="utf-8").strip()
+            if len(stored) >= 32:
+                return stored
+        secret_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(secret_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            stored = secret_path.read_text(encoding="utf-8").strip()
+            if len(stored) >= 32:
+                return stored
+            # File ada tetapi kosong/terlalu pendek: tulis ulang dengan mode aman.
+            os.chmod(secret_path, 0o600)
+            secret_path.write_text(generated + "\n", encoding="utf-8")
+            return generated
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(generated + "\n")
+        try:
+            os.chmod(secret_path, 0o600)
+        except OSError:
+            pass
+        logger.warning(
+            "SESSION_SECRET tidak diset; memakai secret persisten %s (mode 600).",
+            secret_path,
+        )
+    except OSError as exc:
+        logger.warning(
+            "Gagal memuat/menyimpan SESSION_SECRET persisten (%s); "
+            "memakai secret acak per proses.",
+            exc,
+        )
+        return secrets.token_hex(32)
+    return generated
+
+
+SESSION_SECRET = _load_session_secret()
 try:
     SESSION_DURATION_HOURS = int(os.getenv("SESSION_DURATION_HOURS", "24"))
 except (TypeError, ValueError):

@@ -327,7 +327,7 @@ async def set_wa_spreadsheet_id(payload: dict[str, Any]):
     return google_sheets.set_spreadsheet_id(sid)
 
 
-@router.post("/api/wa/parse-material")
+@router.post("/api/wa/parse-material", dependencies=[Depends(require_admin)])
 async def parse_material_from_wa(payload: dict[str, Any]):
     """Parse raw material WhatsApp messages using AI and append structured rows to Google Sheets."""
     body = str(payload.get("body", "")).strip()

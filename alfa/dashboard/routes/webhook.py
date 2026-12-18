@@ -221,26 +221,27 @@ async def github_webhook(
     body = await request.body()
     github_secret = os.getenv("GITHUB_WEBHOOK_SECRET", "").strip()
 
-    # Fail-closed: bila secret dikonfigurasi, signature wajib ada dan valid.
-    # Tanpa secret, endpoint tetap verifikasi bila pengirim menyertakan
-    # signature (tidak bisa — tanpa secret tak ada yang diverifikasi),
-    # jadi tanpa secret apapun diterima (tetapkan GITHUB_WEBHOOK_SECRET!).
-    if github_secret:
-        if not x_hub_signature_256:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Missing GitHub webhook signature",
-            )
-        signature = x_hub_signature_256.replace("sha256=", "")
-        mac = hmac.new(github_secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
-        if not secrets.compare_digest(mac, signature):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid GitHub webhook signature",
-            )
-    else:
-        logger.warning(
-            "GITHUB_WEBHOOK_SECRET belum disetel — /github menerima tanpa verifikasi"
+    # Fail-closed: tanpa GITHUB_WEBHOOK_SECRET endpoint dinonaktifkan (503)
+    # agar tidak pernah menerima event tanpa verifikasi signature.
+    if not github_secret:
+        logger.error(
+            "GITHUB_WEBHOOK_SECRET belum disetel — menolak webhook GitHub (fail-closed)"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="GitHub webhook dinonaktifkan: GITHUB_WEBHOOK_SECRET belum disetel.",
+        )
+    if not x_hub_signature_256:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing GitHub webhook signature",
+        )
+    signature = x_hub_signature_256.replace("sha256=", "")
+    mac = hmac.new(github_secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    if not secrets.compare_digest(mac, signature):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid GitHub webhook signature",
         )
 
     try:

@@ -149,6 +149,7 @@ def _rm_target_is_dangerous(command: str) -> bool:
 #: Pola shell yang melepaskan kontrol alur ke shell lain.
 _CHAINING_TO_SHELL = re.compile(
     r"(?:\||;|&&|\|\||\n)\s*(?:ba|z|k|da|c)?sh\b|"
+    r"\b(?:ba|z|k|da|c)?sh\s+-c\b|"
     r"\beval\b|\bexec\s+\d|"
     r"\(\s*\)\s*\{|"
     r"/dev/tcp/|"

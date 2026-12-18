@@ -5,7 +5,6 @@ and backwards-compatible exports.
 """
 
 import asyncio
-import base64
 import ctypes
 import os
 import secrets
@@ -26,7 +25,7 @@ def _agent_snapshot() -> dict:
     except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError, sqlite3.Error):
         return {}
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -61,6 +60,7 @@ from alfa.dashboard.routes.auth import (
     get_all_users,
     init_auth_db,
     invalidate_session,
+    require_admin,
     store_session,
     validate_session,
 )
@@ -360,65 +360,13 @@ def create_app() -> FastAPI:
                     "<script>", f'<script nonce="{nonce}">'
                 )
 
-            user = getattr(request.state, "user", None)
-            auth_token = os.getenv("DASHBOARD_AUTH_TOKEN", "").strip()
-            query_token = request.query_params.get("token") or request.query_params.get(
-                "auth"
-            )
-            if not user and auth_token:
-                auth_header = request.headers.get("Authorization", "")
-                if (
-                    auth_header == f"Bearer {auth_token}"
-                    or (
-                        auth_header.startswith("Basic ")
-                        and secrets.compare_digest(
-                            auth_header.split()[-1]
-                            if len(auth_header.split()) > 1
-                            else "",
-                            base64.b64encode(f":{auth_token}".encode()).decode(),
-                        )
-                    )
-                    or (query_token and secrets.compare_digest(query_token, auth_token))
-                ):
-                    user = {"username": "admin"}
-
-            response = HTMLResponse(
+            # Halaman root sengaja tidak membuat/menitipkan sesi otomatis.
+            # Login hanya lewat /api/auth/login, magic-link Telegram, atau
+            # WeChat/WebAuthn; token di query string tidak lagi diterima.
+            return HTMLResponse(
                 content=html_content,
                 headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
             )
-
-            # If accessing locally or authenticated and DASHBOARD_AUTH_TOKEN is configured, auto-provision session cookie
-            is_local = not request.client or request.client.host in (
-                "127.0.0.1",
-                "::1",
-                "localhost",
-                "testclient",
-            )
-            existing_session = request.cookies.get("session_token")
-            insecure_local = (
-                os.getenv("ALFA_INSECURE_LOCAL", "false").strip().lower() == "true"
-            )
-            if (
-                (is_local or user)
-                and (auth_token or (insecure_local and is_local))
-                and not (existing_session and validate_session(existing_session))
-            ):
-                try:
-                    s_token = _create_session_token(
-                        0, "admin_local" if is_local else "admin"
-                    )
-                    store_session(0, s_token)
-                    response.set_cookie(
-                        key="session_token",
-                        value=s_token,
-                        max_age=SESSION_DURATION_HOURS * 3600,
-                        httponly=False,
-                        samesite="lax",
-                    )
-                except (TypeError, ValueError, KeyError, IndexError, AttributeError, RuntimeError, OSError, ArithmeticError, UnicodeError, sqlite3.Error) as e:
-                    logger.debug(f"Failed to auto-provision local session: {e}")
-
-            return response
         return HTMLResponse(
             "<h2>Dashboard template not found. Please create templates/index.html</h2>"
         )
@@ -505,6 +453,7 @@ def create_app() -> FastAPI:
         tags=["Monitoring"],
         response_model=SystemMetricsResponse,
         summary="Telemetry & Resource Metrics",
+        dependencies=[Depends(require_admin)],
     )
     async def system_metrics():
         """System performance and resource telemetry metrics."""
@@ -548,6 +497,7 @@ def create_app() -> FastAPI:
         "/api/apex/status",
         tags=["Monitoring"],
         summary="Level 5+ Sovereign Cognitive Apex Telemetry",
+        dependencies=[Depends(require_admin)],
     )
     async def apex_status_endpoint():
         """Return full Level 5+ Cognitive Apex, Learning Loop, and Cloud Rescue telemetry."""
@@ -559,6 +509,7 @@ def create_app() -> FastAPI:
         "/api/apex/maintenance",
         tags=["Monitoring"],
         summary="Trigger Level 5+ Autonomous Consolidation & Ledger Audit",
+        dependencies=[Depends(require_admin)],
     )
     async def apex_maintenance_endpoint():
         """Run Dreaming Fast-Path consolidation, Symbolic Ledger audit, and Cloud Rescue sweep."""

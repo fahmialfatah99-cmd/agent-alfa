@@ -108,8 +108,9 @@ class TestWebhookEndpoints:
         assert data["response"] == "✅ Tugas webhook berhasil diproses."
         assert data["duration_ms"] >= 0
 
-    def test_github_webhook(self, client):
-        """Verify GitHub webhook endpoint receives event payload."""
+    def test_github_webhook(self, client, monkeypatch):
+        """Tanpa GITHUB_WEBHOOK_SECRET endpoint fail-closed (503)."""
+        monkeypatch.delenv("GITHUB_WEBHOOK_SECRET", raising=False)
         payload = {
             "repository": {"full_name": "fahmial/agent-alfa"},
             "sender": {"login": "fahmial"},
@@ -119,10 +120,8 @@ class TestWebhookEndpoints:
             json=payload,
             headers={"X-GitHub-Event": "push"},
         )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["status"] == "accepted"
-        assert data["event"] == "push"
+        assert resp.status_code == 503
+        assert "GITHUB_WEBHOOK_SECRET" in resp.json()["detail"]
 
 
 class TestWebhookHmac:
