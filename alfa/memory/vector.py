@@ -147,6 +147,12 @@ def _local_subword_embedding(text: str, dim: int = 768) -> list[float]:
     if not words:
         return [0.0] * dim
 
+    if _HAS_RUST_ACCEL:
+        try:
+            return [float(x) for x in alfa_accel.subword_embedding(words, dim)]
+        except (RuntimeError, TypeError, ValueError, AttributeError, NameError) as e:
+            logger.debug("alfa_accel subword_embedding fallback to Python (%s)", e)
+
     total_words = len(words)
     word_counts = collections.Counter(words)
 

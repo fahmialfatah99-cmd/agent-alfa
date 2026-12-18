@@ -1,6 +1,8 @@
 use fancy_regex::Regex;
+use md5::{Digest, Md5};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
+use sha2::Sha256;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
@@ -274,6 +276,97 @@ static EQUATION_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?<![a-zA-Z0-9_])(\d+(?:\.\d+)?(?:\s*[+\-*/×÷]\s*\d+(?:\.\d+)?)+)\s*=\s*(\d+(?:\.\d+)?)(?![a-zA-Z0-9_])")
         .expect("Invalid equation regex")
 });
+
+/// Hash digest (big-endian integer) modulo ``dim`` plus tanda dari bit ke-8.
+/// Setara dengan ``int(hexdigest, 16) % dim`` dan ``((h >> 8) % 2)`` di Python.
+fn digest_bucket_and_sign(digest: &[u8], dim: usize) -> (usize, f64) {
+    let dim_u128 = dim as u128;
+    let mut rem: u128 = 0;
+    for &byte in digest {
+        rem = (rem * 256 + byte as u128) % dim_u128;
+    }
+    let sign = if digest[digest.len() - 2] & 1 == 0 {
+        1.0
+    } else {
+        -1.0
+    };
+    (rem as usize, sign)
+}
+
+fn subword_embedding_impl(words: &[String], dim: usize) -> Vec<f32> {
+    if dim == 0 {
+        return Vec::new();
+    }
+    let mut vec = vec![0.0f32; dim];
+    if words.is_empty() {
+        return vec;
+    }
+
+    let total_words = words.len();
+    let mut order: Vec<String> = Vec::new();
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut first_seen: HashMap<String, usize> = HashMap::new();
+    for (idx, word) in words.iter().enumerate() {
+        if let Some(count) = counts.get_mut(word) {
+            *count += 1;
+        } else {
+            order.push(word.clone());
+            counts.insert(word.clone(), 1);
+            first_seen.insert(word.clone(), idx);
+        }
+    }
+
+    let k1 = 1.2f64;
+    let b = 0.75f64;
+    let avg_len = 30.0f64;
+    let len_norm = (1.0 - b) + b * ((total_words as f64) / avg_len);
+
+    for word in &order {
+        let count = counts[word] as f64;
+        let tf_weight = (count * (k1 + 1.0)) / (count + k1 * len_norm);
+        let pos = first_seen[word] as f64;
+        let pos_weight = 1.0 + (0.5 / (1.0 + 0.08 * pos));
+        let word_chars: Vec<char> = word.chars().collect();
+        let word_len_weight = ((word_chars.len().max(1) + 1) as f64).ln();
+        let combined_weight = tf_weight * pos_weight * word_len_weight;
+
+        let word_digest = Md5::digest(word.as_bytes());
+        let (bucket, sign) = digest_bucket_and_sign(&word_digest, dim);
+        vec[bucket] += (sign * combined_weight) as f32;
+
+        let mut bounded: Vec<char> = Vec::with_capacity(word_chars.len() + 2);
+        bounded.push('^');
+        bounded.extend_from_slice(&word_chars);
+        bounded.push('$');
+        let w_n = bounded.len();
+        for n in [3usize, 4usize] {
+            if w_n < n {
+                continue;
+            }
+            for i in 0..=(w_n - n) {
+                let ngram: String = bounded[i..i + n].iter().collect();
+                let ng_digest = Sha256::digest(ngram.as_bytes());
+                let (ng_bucket, ng_sign) = digest_bucket_and_sign(&ng_digest, dim);
+                vec[ng_bucket] += (ng_sign * (0.35 * tf_weight)) as f32;
+            }
+        }
+    }
+
+    let norm_sq: f64 = vec.iter().map(|&x| (x as f64) * (x as f64)).sum();
+    let norm = norm_sq.sqrt();
+    if norm > 1e-6 {
+        let norm32 = norm as f32;
+        vec.into_iter().map(|x| x / norm32).collect()
+    } else {
+        vec![0.0f32; dim]
+    }
+}
+
+#[pyfunction]
+pub fn subword_embedding(py: Python<'_>, words: Vec<String>, dim: usize) -> Vec<f32> {
+    // Lepas GIL: hashing n-gram CPU-bound, hasil deterministik.
+    py.detach(|| subword_embedding_impl(&words, dim))
+}
 
 #[pyfunction]
 pub fn safe_ast_math_eval(expr: &str) -> Option<MathVal> {
@@ -885,6 +978,7 @@ fn alfa_accel(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(is_rust_accelerated, m)?)?;
     m.add_function(wrap_pyfunction!(safe_ast_math_eval, m)?)?;
     m.add_function(wrap_pyfunction!(verify_arithmetic_equations_in_text, m)?)?;
+    m.add_function(wrap_pyfunction!(subword_embedding, m)?)?;
     m.add_function(wrap_pyfunction!(cosine_similarity, m)?)?;
     m.add_function(wrap_pyfunction!(batch_cosine_similarity, m)?)?;
     m.add_function(wrap_pyfunction!(batch_cosine_from_json_strings, m)?)?;
@@ -901,6 +995,22 @@ fn alfa_accel(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_subword_embedding_basic() {
+        let words = vec!["halo".to_string(), "dunia".to_string(), "halo".to_string()];
+        let vec = subword_embedding_impl(&words, 128);
+        assert_eq!(vec.len(), 128);
+        let norm: f64 = vec
+            .iter()
+            .map(|&x| (x as f64) * (x as f64))
+            .sum::<f64>()
+            .sqrt();
+        assert!((norm - 1.0).abs() < 1e-4);
+        assert_eq!(vec, subword_embedding_impl(&words, 128));
+        assert_eq!(subword_embedding_impl(&[], 8), vec![0.0; 8]);
+        assert!(subword_embedding_impl(&words, 0).is_empty());
+    }
 
     #[test]
     fn test_cosine_similarity() {

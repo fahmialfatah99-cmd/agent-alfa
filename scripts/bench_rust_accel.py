@@ -29,6 +29,8 @@ BATCH_VECTORS = 5_000
 BM25_DOCS = 300
 BM25_RUNS = 30
 FASTPATH_PROMPTS = 5_000
+SUBWORD_TEXTS = 300
+SUBWORD_RUNS = 10
 
 
 def _median_time(fn: Callable[[], Any], repeats: int = REPEATS) -> float:
@@ -151,6 +153,41 @@ def _bench_bm25(rng: random.Random) -> dict[str, Any]:
     return _row(f"BM25 ({BM25_RUNS}x{BM25_DOCS} dok)", rust, python, "run")
 
 
+def _bench_subword(rng: random.Random) -> dict[str, Any]:
+    import alfa.memory.vector as vm
+
+    vocab = [f"material{i}" for i in range(120)] + [
+        "tiang",
+        "cluster",
+        "lahat",
+        "kabel",
+    ]
+    texts = [" ".join(rng.choices(vocab, k=60)) for _ in range(SUBWORD_TEXTS)]
+
+    with _rust_flag(vm, True):
+        rust = _median_time(
+            lambda: [
+                vm._local_subword_embedding(t, dim=768)
+                for _ in range(SUBWORD_RUNS)
+                for t in texts
+            ]
+        )
+    with _rust_flag(vm, False):
+        python = _median_time(
+            lambda: [
+                vm._local_subword_embedding(t, dim=768)
+                for _ in range(SUBWORD_RUNS)
+                for t in texts
+            ]
+        )
+    return _row(
+        f"subword embedding ({SUBWORD_TEXTS}x{SUBWORD_RUNS} teks 768d)",
+        rust,
+        python,
+        "batch",
+    )
+
+
 def _bench_fastpath() -> dict[str, Any]:
     import alfa_accel
 
@@ -209,6 +246,7 @@ def main() -> int:
         _bench_cosine_single(rng),
         _bench_batch_json(rng),
         _bench_bm25(rng),
+        _bench_subword(rng),
         _bench_fastpath(),
     ]
 

@@ -218,6 +218,54 @@ def test_temporal_graphrag_rust_vs_python_equivalence():
     tg._HAS_RUST_ACCEL = True
 
 
+def test_subword_embedding_rust_vs_python_equivalence():
+    samples = [
+        ("halo dunia halo", 128),
+        ("Python software development and coding automated algorithms in Python", 768),
+        ("Material T72/T73 7m & 9m — cluster Lahat_Bengkulu", 384),
+        ("", 64),
+        ("!!!", 64),
+        ("a b c", 16),
+    ]
+    previous = vm._HAS_RUST_ACCEL
+    try:
+        for text, dim in samples:
+            vm._HAS_RUST_ACCEL = True
+            rust_vec = vm._local_subword_embedding(text, dim=dim)
+            vm._HAS_RUST_ACCEL = False
+            py_vec = vm._local_subword_embedding(text, dim=dim)
+
+            assert len(rust_vec) == len(py_vec) == dim
+            max_diff = max(
+                (abs(a - b) for a, b in zip(rust_vec, py_vec, strict=True)),
+                default=0.0,
+            )
+            assert max_diff < 1e-5, (
+                f"Mismatch for {text!r} dim={dim}: max_diff={max_diff}"
+            )
+    finally:
+        vm._HAS_RUST_ACCEL = previous
+
+
+def test_subword_embedding_fallback_saat_rust_gagal(monkeypatch):
+    import types
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError
+
+    fake_module = types.SimpleNamespace(subword_embedding=boom)
+    monkeypatch.setattr(vm, "alfa_accel", fake_module)
+    previous = vm._HAS_RUST_ACCEL
+    try:
+        vm._HAS_RUST_ACCEL = False
+        expected = vm._local_subword_embedding("halo dunia halo", dim=128)
+        vm._HAS_RUST_ACCEL = True
+        got = vm._local_subword_embedding("halo dunia halo", dim=128)
+    finally:
+        vm._HAS_RUST_ACCEL = previous
+    assert got == expected
+
+
 def test_batch_cosine_from_json_strings_equivalence():
     query_emb = [0.5, 0.5, 0.5, 0.5]
     vectors = [
