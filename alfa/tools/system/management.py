@@ -646,18 +646,44 @@ def audit_project_honesty(path: str = "") -> dict[str, Any]:
 
 
 @register_tool(category="system")
-def mcp_connect(server: str = "lottiefiles") -> dict[str, Any]:
+def mcp_connect(server: str = "lottiefiles", allow_control: bool = False) -> dict[str, Any]:
     """
-    Sambungkan server MCP remote (OAuth): kembalikan URL otorisasi.
+    Sambungkan server MCP remote (OAuth): kembalikan URL otorisasi atau kode Device Flow.
 
-    Alur: panggil tool ini -> berikan auth_url ke user untuk dibuka di browser
-    laptop -> login + approve -> token tersimpan otomatis -> tool mcp_call aktif.
+    Alur auth-code (lottiefiles): panggil tool ini -> berikan auth_url ke user
+    untuk dibuka di browser laptop -> login + approve -> token tersimpan
+    otomatis -> tool mcp_call aktif.
+
+    Alur droidpod (OAuth Device Flow RFC 8628): kembalikan user_code +
+    verification_uri_complete; user approve di HP -> jalankan mcp_device_poll
+    sampai token tersimpan. allow_control=True (eksplisit) meminta scope
+    phone:control; default hanya phone:read.
     """
     try:
         from alfa.mcp import client as _mc
 
+        sid = str(server or "").strip().lower()
+        if sid == "droidpod":
+            return _mc.start_device_flow(sid, allow_control=bool(allow_control))
         redirect = "http://127.0.0.1:8080/api/mcp/oauth/callback"
         return _mc.start_connect(server, redirect)
+    except _MGMT_ERR as e:
+        return {"status": "error", "message": str(e)}
+
+
+@register_tool(category="system")
+def mcp_device_poll(server: str = "droidpod") -> dict[str, Any]:
+    """
+    Poll OAuth Device Flow (RFC 8628) untuk menyelesaikan pairing MCP droidpod.
+
+    Jalankan berulang sesuai retry_after sampai status success (token
+    tersimpan) atau error (expired/access_denied; tidak pernah diulang
+    otomatis). Hasil tidak pernah memuat device_code atau token.
+    """
+    try:
+        from alfa.mcp import client as _mc
+
+        return _mc.poll_device_flow(server)
     except _MGMT_ERR as e:
         return {"status": "error", "message": str(e)}
 

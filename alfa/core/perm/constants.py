@@ -146,6 +146,10 @@ TOOL_CLASSIFICATION = {
     ),
     "skill_installer": (RiskTier.HIGH, "Pasang skill/plugin eksternal - risiko supply chain"),
     "mcp_connect": (RiskTier.HIGH, "Koneksi ke MCP server - menambah attack surface"),
+    "mcp_device_poll": (
+        RiskTier.HIGH,
+        "Polling pairing OAuth Device Flow MCP - menyimpan token akses",
+    ),
     "mcp_call": (RiskTier.HIGH, "Panggil tool MCP server - bisa efek samping"),
     "git_worktree_sandbox_create": (RiskTier.HIGH, "Buat git worktree - tulis ke disk"),
     "git_worktree_sandbox_rollback": (RiskTier.HIGH, "Rollback worktree - bisa lose work"),

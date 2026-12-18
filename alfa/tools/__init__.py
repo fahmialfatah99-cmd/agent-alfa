@@ -151,6 +151,7 @@ AVAILABLE_TOOLS = [
     list_recurring_tasks,
     cancel_recurring_task,
     mcp_connect,
+    mcp_device_poll,
     mcp_status,
     mcp_call,
     audit_project_honesty,

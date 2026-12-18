@@ -581,6 +581,7 @@ async def test_remote_session_http_client_path(monkeypatch):
     async with mcp._remote_session("https://x/mcp", "tok", 5) as session:
         assert isinstance(session, _FakeSession)
     assert "http_client" in transport.kwargs
+    assert transport.kwargs["http_client"].follow_redirects is False
 
 
 @pytest.mark.asyncio
