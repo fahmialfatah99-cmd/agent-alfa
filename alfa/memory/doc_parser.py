@@ -1,10 +1,10 @@
 """
-Structured, Layout-Aware Document Parser and Contextual Chunker for ALFA Vector Brain.
+Structured Document Parser and Contextual Chunker for ALFA Vector Brain.
 Upgrades document ingestion to preserve headers, tables, slide titles, and metadata:
-- PDF: PyMuPDF (fitz) layout-aware page extractor with table preservation & pypdf fallback.
+- PDF: PyMuPDF (fitz) per-page text extraction with pypdf fallback (no PDF table reconstruction).
 - DOCX: Heading hierarchy preservation (#, ##) and Markdown table generation.
 - XLSX/XLS/CSV: Multi-sheet dataframe to Markdown table conversion.
-- PPTX: Slide-by-slide structure with speaker notes and slide titles.
+- PPTX: Slide-by-slide structure with slide titles and bullet points.
 - Contextual Chunking: Attaches document and section breadcrumbs to each chunk to prevent context loss.
 """
 
@@ -27,8 +27,9 @@ _DOC_ERR = (
 
 def extract_document_content(content_or_path: str) -> tuple[str, str]:
     """
-    Extracts text from a file path or raw text string, converting structured documents
-    (PDF, Word, Excel, CSV, PPTX) into clean, layout-preserving Markdown text.
+    Extracts text from a file path or raw text string. Word, Excel, CSV, and PPTX
+    inputs are converted to Markdown-aware text; PDF extraction returns per-page
+    plain text without reconstructing table layout.
 
     Returns:
         tuple[text_content, source_type]
@@ -246,8 +247,22 @@ def chunk_document_contextual(
 
     heading_pattern = re.compile(r"^(#{1,4}\s+.*|---\s+Halaman\s+\d+\s+---)")
 
+    # Kelompokkan baris tabel Markdown yang berdampingan menjadi satu blok
+    # atomik supaya batas chunk tidak memotong baris tabel.
+    blocks: list[list[str]] = []
     for line in lines:
-        stripped = line.strip()
+        if (
+            line.strip().startswith("|")
+            and blocks
+            and blocks[-1][0].strip().startswith("|")
+        ):
+            blocks[-1].append(line)
+        else:
+            blocks.append([line])
+
+    for block in blocks:
+        first_line = block[0]
+        stripped = first_line.strip()
 
         # Check for heading update
         if heading_pattern.match(stripped):
@@ -255,10 +270,10 @@ def chunk_document_contextual(
             clean_head = re.sub(r"^[#\s\-]+", "", stripped).strip("- ")
             current_heading = clean_head or current_heading
 
-        line_len = len(line) + 1
+        block_len = sum(len(line) + 1 for line in block)
 
         # Check if boundary reached
-        if current_len + line_len > chunk_size and current_lines:
+        if current_len + block_len > chunk_size and current_lines:
             # Create chunk with contextual breadcrumb
             raw_chunk = "\n".join(current_lines).strip()
             if raw_chunk:
@@ -269,14 +284,14 @@ def chunk_document_contextual(
             if overlap > 0 and len(current_lines) > 2:
                 # Keep last 1-2 lines for overlap
                 overlap_lines = current_lines[-2:]
-                current_lines = list(overlap_lines) + [line]
+                current_lines = list(overlap_lines) + list(block)
                 current_len = sum(len(cl) + 1 for cl in current_lines)
             else:
-                current_lines = [line]
-                current_len = line_len
+                current_lines = list(block)
+                current_len = block_len
         else:
-            current_lines.append(line)
-            current_len += line_len
+            current_lines.extend(block)
+            current_len += block_len
 
     if current_lines:
         raw_chunk = "\n".join(current_lines).strip()

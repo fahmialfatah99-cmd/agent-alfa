@@ -3,8 +3,8 @@ Canary tool synthesis untuk ALFA OS (AST check + smoke test out-of-process).
 
 Menulis dan memverifikasi tool Python sebelum hot-load. Hot-loading ke proses
 utama opt-in via ``ALFA_ALLOW_DYNAMIC_TOOLS=true``; saat aktif, Canary Guard
-menandai tool nonaktif di DB setelah fault runtime (rollback best-effort, bukan
-jaminan pemulihan penuh).
+mencabut tool dari registry runtime dan menandainya nonaktif di DB setelah
+fault runtime (efek samping yang sudah terjadi tidak bisa dibatalkan).
 """
 
 from __future__ import annotations
@@ -429,11 +429,23 @@ def _wrap_with_canary_rollback_guard(tool_name: str, fn: Callable) -> Callable:
                     (err_msg[:500], tool_name),
                 )
                 conn.commit()
+            # Rollback runtime: cabut dari registry agar tidak bisa dipanggil
+            # lagi oleh giliran berikutnya (DB saja tidak cukup).
+            try:
+                from alfa.tools.registry import unregister_tool
+
+                unregister_tool(tool_name)
+            except _REGISTRY_ERR as unreg_err:
+                logger.warning(
+                    "Gagal mencabut dynamic tool '%s' dari registry saat rollback: %s",
+                    tool_name,
+                    unreg_err,
+                )
             return {
                 "status": "canary_rolled_back",
                 "tool_name": tool_name,
                 "error": err_msg,
-                "message": f"Dynamic tool '{tool_name}' encountered an error and was safely rolled back by Apex Canary Guard.",
+                "message": f"Dynamic tool '{tool_name}' encountered an error and was deregistered/rolled back by Apex Canary Guard.",
             }
 
     return _guarded

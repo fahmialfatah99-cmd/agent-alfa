@@ -385,6 +385,52 @@ def sync_available_from_registry() -> list[str]:
     return added
 
 
+def unregister_tool(name: str) -> bool:
+    """Hapus tool dari katalog runtime (registry, AVAILABLE_TOOLS, domain).
+
+    Dipakai rollback runtime Canary Evolution agar tool yang gagal tidak lagi
+    muncul di skema maupun lookup eksekusi. Return True bila ada entri terhapus.
+    """
+    key = str(name or "")
+    if not key:
+        return False
+
+    removed = TOOL_REGISTRY.pop(key, None) is not None
+
+    before = len(AVAILABLE_TOOLS)
+    AVAILABLE_TOOLS[:] = [
+        t for t in AVAILABLE_TOOLS if getattr(t, "__name__", None) != key
+    ]
+    if len(AVAILABLE_TOOLS) != before:
+        removed = True
+
+    TOOL_DOMAIN_MAP.pop(key, None)
+    for names in TOOL_DOMAINS.values():
+        if key in names:
+            names.remove(key)
+            removed = True
+
+    # `alfa.tools.AVAILABLE_TOOLS` adalah list terpisah yang dipakai skema
+    # OpenAI; ikut bersihkan bila modul sudah terimpor.
+    try:
+        from alfa import tools as _tools
+
+        package_available = getattr(_tools, "AVAILABLE_TOOLS", None)
+        if isinstance(package_available, list):
+            before = len(package_available)
+            package_available[:] = [
+                t
+                for t in package_available
+                if getattr(t, "__name__", None) != key
+            ]
+            if len(package_available) != before:
+                removed = True
+    except (ImportError, AttributeError, TypeError):
+        pass
+
+    return removed
+
+
 def get_tool_count() -> int:
     """Return the number of tools currently registered in the runtime catalog."""
     return len(TOOL_REGISTRY)
@@ -436,5 +482,6 @@ __all__ = [
     "register_tool",
     "get_tool_count",
     "get_tool",
+    "unregister_tool",
     "get_tool_definitions",
 ]
