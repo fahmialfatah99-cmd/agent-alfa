@@ -235,13 +235,50 @@ class _FakeClient:
         self.aio = _FakeAio(models)
 
 
-def _install_genai(monkeypatch, outcomes):
+class _FakePart:
+    def __init__(self, **kw):
+        self.kwargs = kw
+        self.function_response = kw.get("function_response")
+        self.text = kw.get("text")
+
+    @classmethod
+    def from_text(cls, text):
+        return cls(text=text)
+
+
+class _FakeContent:
+    def __init__(self, role=None, parts=None):
+        self.role = role
+        self.parts = list(parts or [])
+
+
+class _FakeFunctionResponse:
+    def __init__(self, **kw):
+        self.kwargs = kw
+        for key, value in kw.items():
+            setattr(self, key, value)
+
+
+class _FakeAutomaticFunctionCallingConfig:
+    def __init__(self, disable=False):
+        self.disable = disable
+
+
+def _install_genai(monkeypatch, outcomes, include_manual_afc=True):
     models = _FakeModels(outcomes)
     fake_genai = SimpleNamespace(Client=lambda api_key: _FakeClient(models))
-    fake_types = SimpleNamespace(
+    type_kwargs = dict(
         GenerateContentConfig=lambda **kw: SimpleNamespace(**kw),
         ThinkingConfig=lambda **kw: SimpleNamespace(**kw),
     )
+    if include_manual_afc:
+        type_kwargs.update(
+            AutomaticFunctionCallingConfig=_FakeAutomaticFunctionCallingConfig,
+            Part=_FakePart,
+            Content=_FakeContent,
+            FunctionResponse=_FakeFunctionResponse,
+        )
+    fake_types = SimpleNamespace(**type_kwargs)
     monkeypatch.setattr(llm, "genai", fake_genai)
     monkeypatch.setattr(llm, "types", fake_types)
     return models
@@ -320,6 +357,117 @@ def test_generate_with_gemini_client_init_failure(monkeypatch):
     assert asyncio.run(
         llm._generate_with_gemini("Agen", "key", ["m1"], "p", "s")
     ) is None
+
+
+def test_generate_with_gemini_tools_manual_afc_loop(monkeypatch):
+    fc = SimpleNamespace(
+        name="execute_bash_command", args={"command": "ls"}, id="call-1"
+    )
+    first = SimpleNamespace(text="", function_calls=[fc])
+    second = SimpleNamespace(text="  selesai  ", function_calls=None)
+    models = _install_genai(monkeypatch, [first, second])
+    monkeypatch.setattr(
+        llm, "swarm_headless_gate", AsyncMock(return_value=None)
+    )
+    from alfa.core.brain import agentic
+
+    executed = []
+    monkeypatch.setattr(
+        agentic,
+        "_execute_tool",
+        lambda name, args_json: executed.append((name, args_json)) or "hasil-tool",
+    )
+    recorded = []
+    monkeypatch.setattr(
+        llm.token_usage,
+        "from_gemini_response",
+        lambda resp, **kw: recorded.append(kw),
+    )
+    out = asyncio.run(
+        llm._generate_with_gemini(
+            "Agen",
+            "key",
+            ["gemini-3-pro"],
+            "prompt",
+            "system",
+            tools=[lambda: None],
+        )
+    )
+    assert out == "selesai"
+    assert recorded, "usage tiap respons harus dicatat"
+    assert len(models.calls) == 2
+    first_cfg = models.calls[0][2]
+    assert first_cfg.automatic_function_calling.disable is True
+    assert first_cfg.tools
+    # Contents awal berupa Content, lalu ditambah Content function response.
+    contents = models.calls[1][1]
+    assert len(contents) == 2
+    assert contents[0].role == "user"
+    assert contents[1].role == "user"
+    fr = contents[1].parts[0].function_response
+    assert fr.name == "execute_bash_command"
+    assert fr.id == "call-1"
+    assert "hasil-tool" in fr.response["result"]
+    # Tool dieksekusi manual TEPAT sekali, bukan oleh AFC SDK.
+    assert len(executed) == 1
+    assert executed[0][0] == "execute_bash_command"
+    assert '"command": "ls"' in executed[0][1]
+
+
+def test_generate_with_gemini_tools_gate_denial_no_execute(monkeypatch):
+    fc = SimpleNamespace(name="vault_get_secret", args={})
+    first = SimpleNamespace(text="", function_calls=[fc])
+    second = SimpleNamespace(text="ditolak", function_calls=None)
+    models = _install_genai(monkeypatch, [first, second])
+    monkeypatch.setattr(
+        llm, "swarm_headless_gate", AsyncMock(return_value="[DITOLAK] nope")
+    )
+    from alfa.core.brain import agentic
+
+    executed = []
+    monkeypatch.setattr(
+        agentic,
+        "_execute_tool",
+        lambda name, args_json: executed.append(name) or "TIDAK-BOLEH",
+    )
+    monkeypatch.setattr(llm.token_usage, "from_gemini_response", lambda *a, **k: None)
+    out = asyncio.run(
+        llm._generate_with_gemini(
+            "Agen", "key", ["gemini-3-pro"], "p", "s", tools=[lambda: None]
+        )
+    )
+    assert out == "ditolak"
+    assert executed == []
+    fr = models.calls[1][1][1].parts[0].function_response
+    assert "DITOLAK" in fr.response["result"]
+
+
+def test_generate_with_gemini_tools_without_manual_afc_types_fail_closed(monkeypatch):
+    models = _install_genai(
+        monkeypatch,
+        [SimpleNamespace(text="tanpa tools")],
+        include_manual_afc=False,
+    )
+    from alfa.core.brain import agentic
+
+    executed = []
+    monkeypatch.setattr(
+        agentic,
+        "_execute_tool",
+        lambda name, args_json: executed.append(name) or "x",
+    )
+    monkeypatch.setattr(llm.token_usage, "from_gemini_response", lambda *a, **k: None)
+    out = asyncio.run(
+        llm._generate_with_gemini(
+            "Agen", "key", ["gemini-3-pro"], "p", "s", tools=[lambda: None]
+        )
+    )
+    assert out == "tanpa tools"
+    cfg = models.calls[0][2]
+    assert not hasattr(cfg, "tools")
+    assert not hasattr(cfg, "automatic_function_calling")
+    assert models.calls[0][1] == "p"
+    assert executed == []
 
 
 # ---------------------------------------------------------------------------

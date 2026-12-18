@@ -182,6 +182,28 @@ def execute_bash_command(
                     ),
                     "isolation": "blocked",
                 }
+            if not unrestricted:
+                # Host fallback tetap tunduk pada allowlist perintah agen:
+                # tanpa Docker, tidak ada lapisan isolasi lain yang menahan
+                # perintah berbahaya hasil prompt injection.
+                from alfa.security.command_policy import check_agent_command
+
+                policy_denial = check_agent_command(
+                    clean_cmd, working_dir=str(working_dir or "")
+                )
+                if policy_denial:
+                    logger.warning(
+                        "[SECURITY] Host bash ditolak command policy (%s): %s",
+                        policy_denial,
+                        clean_cmd[:200],
+                    )
+                    return {
+                        "status": "error",
+                        "exit_code": -1,
+                        "stdout": "",
+                        "stderr": f"[KEAMANAN] Perintah ditolak kebijakan: {policy_denial}",
+                        "isolation": "rejected",
+                    }
             if pref in ("auto", "docker"):
                 logger.warning(
                     "[SECURITY] Docker tidak tersedia — eksekusi bash dialihkan ke HOST (ALFA_ALLOW_HOST_EXEC=true). Pastikan ALLOWED_USER_IDS terkonfigurasi ketat."

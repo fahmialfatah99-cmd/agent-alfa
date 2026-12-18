@@ -190,7 +190,10 @@ def _topological_waves(steps: list[dict[str, Any]]) -> list[list[dict[str, Any]]
 
 
 async def _run_step(
-    step: dict[str, Any], variables: dict[str, Any], sid: str = ""
+    step: dict[str, Any],
+    variables: dict[str, Any],
+    sid: str = "",
+    approval_gate: Any = None,
 ) -> Any:
     stype = (step.get("type") or "prompt").lower()
 
@@ -271,6 +274,7 @@ async def _run_step(
             out = await _run_step(
                 {"type": step.get("inner_type", "prompt"), "text": inner_text_tmpl},
                 sub_vars,
+                approval_gate=approval_gate,
             )
             collected.append(f"[{sub_vars[item_var][:80]}] {out}")
             if len(collected) >= 50:
@@ -278,21 +282,31 @@ async def _run_step(
         return "\n\n".join(collected)
 
     if stype == "tool":
-        from alfa.core import brain as mb
+        from alfa.core.brain.agentic import _resolve_tool_outcome
 
         name = step.get("tool", "")
         args_json = json.dumps(
-            {k: _render(v, variables) for k, v in (step.get("args") or {}).items()}
+            {k: _render(v, variables) for k, v in (step.get("args") or {}).items()},
+            ensure_ascii=False,
         )
-        return await asyncio.to_thread(mb._execute_tool, name, args_json)
+        # Wajib lewat approval gate yang sama dengan jalur agentic.
+        # approval_gate=None = fail-closed (tool TIDAK dieksekusi).
+        return await _resolve_tool_outcome(approval_gate, name, args_json)
 
     raise ValueError(f"Tipe step '{stype}' tidak dikenal.")
 
 
 async def run_pipeline(
-    pid: str, overrides: dict[str, Any] | None = None
+    pid: str,
+    overrides: dict[str, Any] | None = None,
+    approval_gate: Any = None,
 ) -> dict[str, Any]:
-    """Eksekusi pipeline penuh; return ringkasan run utk UI/API."""
+    """Eksekusi pipeline penuh; return ringkasan run utk UI/API.
+
+    ``approval_gate`` diteruskan ke setiap step ``tool`` (lihat
+    ``agentic._resolve_tool_outcome``). Tanpa gate, step tool ditolak
+    fail-closed sehingga tidak ada eksekusi tanpa izin.
+    """
     data = load_pipeline(pid)
     started = time.time()
     variables: dict[str, Any] = dict(data.get("vars") or {})
@@ -334,7 +348,12 @@ async def run_pipeline(
             async def _run_with_timeout(step: dict[str, Any]) -> Any:
                 timeout_s = min(300, max(3, int(step.get("timeout", 60))))
                 return await asyncio.wait_for(
-                    _run_step(step, variables, sid=step["id"]),
+                    _run_step(
+                        step,
+                        variables,
+                        sid=step["id"],
+                        approval_gate=approval_gate,
+                    ),
                     timeout=timeout_s,
                 )
 
@@ -464,7 +483,16 @@ async def scheduler_tick() -> int:
         state[pid] = now
         _save_trigger_state(state)
         logger.info(f"[PipelineScheduler] menjalankan '{pid}' (interval {minutes}m)")
-        asyncio.get_running_loop().create_task(run_pipeline(pid))
+        gate = None
+        try:
+            from alfa.core.perm import make_headless_gate
+
+            gate = make_headless_gate()
+        except ImportError:
+            gate = None
+        asyncio.get_running_loop().create_task(
+            run_pipeline(pid, approval_gate=gate)
+        )
         ran += 1
     return ran
 

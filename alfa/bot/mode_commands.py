@@ -620,7 +620,15 @@ async def pipeline_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             + (f" (vars: `{overrides}`)" if overrides else "")
         )
         try:
-            res = await asyncio.wait_for(pipe.run_pipeline(pid, overrides or None), timeout=280)
+            from alfa.core.perm import gate as _pg
+
+            approval_gate = _pg.make_gate(chat_id or user_id) or _pg.ALLOW_ALL_GATE
+            res = await asyncio.wait_for(
+                pipe.run_pipeline(
+                    pid, overrides or None, approval_gate=approval_gate
+                ),
+                timeout=280,
+            )
         except TimeoutError:
             await safe_send_message(
                 context, chat_id, f"⏱ Pipeline `{pid}` melebihi 280 dtk — cek dashboard."

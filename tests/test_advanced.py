@@ -132,8 +132,12 @@ def test_pipeline_run_end_to_end(tmp_path):
             },
         ],
     }
+    from alfa.core.perm.gate import ALLOW_ALL_GATE
+
     pl.save_pipeline(data)
-    result = asyncio.run(pl.run_pipeline("_test_unit"))
+    result = asyncio.run(
+        pl.run_pipeline("_test_unit", approval_gate=ALLOW_ALL_GATE)
+    )
     assert result["status"] == "success"
     with open(os.path.join(tmp_path, "pl.txt"), encoding="utf-8") as f:
         assert "Hai dunia" in f.read()

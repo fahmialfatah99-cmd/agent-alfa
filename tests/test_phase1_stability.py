@@ -76,7 +76,11 @@ def test_self_heal_hint_generation():
 def test_execute_bash_self_heal_integration(monkeypatch):
     """Verify execute_bash_command includes self_heal_hint on failure."""
     monkeypatch.setenv("ALFA_ALLOW_HOST_EXEC", "true")
-    res = tools.execute_bash_command("this_non_existent_binary_xyz_123", backend="host")
+    # Pakai binary yang lolos command policy tetapi gagal (path tidak ada)
+    # supaya jalur self-heal tetap teruji di host fallback.
+    res = tools.execute_bash_command(
+        "ls /non_existent_path_xyz_987654.txt", backend="host"
+    )
     assert res["status"] == "failed"
     assert res.get("self_heal_hint") is not None
     assert "[SELF_HEAL_HINT]" in res["self_heal_hint"]

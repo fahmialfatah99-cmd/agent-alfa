@@ -223,30 +223,121 @@ def _get_sandbox_snapshot() -> set[str]:
     return _SANDBOX_SNAPSHOT
 
 
+def _sanitize_protected_roots() -> set[str]:
+    """Root yang TIDAK boleh disapu oleh sanitize_project_directory."""
+    repo_root = os.path.realpath(
+        os.path.join(os.path.dirname(__file__), "..", "..")
+    )
+    home = os.path.realpath(os.path.expanduser("~"))
+    roots = {
+        os.path.realpath(os.path.sep),
+        home,
+        repo_root,
+        os.path.realpath(tools.SANDBOX_DIR),
+        os.path.realpath(_get_swarm_output_dir()),
+        os.path.realpath("/home"),
+        os.path.realpath("/root"),
+        os.path.realpath("/etc"),
+        os.path.realpath("/usr"),
+        os.path.realpath("/var"),
+        os.path.realpath("/bin"),
+        os.path.realpath("/sbin"),
+        os.path.realpath("/boot"),
+        os.path.realpath("/lib"),
+        os.path.realpath("/lib64"),
+        os.path.realpath("/opt"),
+        os.path.realpath("/srv"),
+        os.path.realpath("/dev"),
+        os.path.realpath("/proc"),
+        os.path.realpath("/sys"),
+        os.path.realpath("/tmp"),
+        os.path.realpath("/mnt"),
+        os.path.realpath("/media"),
+        os.path.realpath("/run"),
+        os.path.realpath(os.path.join(home, ".config")),
+        os.path.realpath(os.path.join(home, ".local")),
+        os.path.realpath(os.path.join(home, ".cache")),
+        os.path.realpath(os.path.join(home, ".ssh")),
+        os.path.realpath(os.path.join(home, ".gnupg")),
+        os.path.realpath(os.path.join(home, ".alfa")),
+    }
+    return {r for r in roots if r}
+
+
+def _is_unsafe_sanitize_root(real_root: str) -> bool:
+    """True bila root adalah root sistem/home/repo/sandbox atau leluhurnya."""
+    if not real_root:
+        return True
+    # Root filesystem (mis. '/' atau 'C:\\')
+    if os.path.dirname(real_root) == real_root:
+        return True
+    protected = _sanitize_protected_roots()
+    if real_root in protected:
+        return True
+    # Tolak leluhur dari root penting (mis. /home, /home/fahmial).
+    for candidate in protected:
+        if candidate.startswith(real_root.rstrip(os.sep) + os.sep):
+            return True
+    return False
+
+
 def sanitize_project_directory(dir_path: str) -> dict[str, int]:
     """
     Membersihkan file sampah, folder dependensi/clutter (node_modules, .cache, dll),
     dan memangkas habis seluruh folder kosong dari proyek/website secara menyeluruh.
+
+    Menolak root berbahaya (filesystem root, home, repo, sandbox/output root),
+    tidak mengikuti symlink, dan tidak melintasi mount point.
     """
     if not dir_path or not os.path.isdir(dir_path):
         return {"deleted_files": 0, "pruned_dirs": 0}
 
+    # Tolak root symlink (bisa mengarah ke luar proyek) dan root berbahaya.
+    if os.path.islink(str(dir_path).rstrip(os.sep)):
+        logger.warning("[Hygiene] sanitize ditolak: root adalah symlink (%s)", dir_path)
+        return {"deleted_files": 0, "pruned_dirs": 0}
+    real_root = os.path.realpath(dir_path)
+    if _is_unsafe_sanitize_root(real_root):
+        logger.warning(
+            "[Hygiene] sanitize ditolak: root berbahaya/terlindungi (%s)", dir_path
+        )
+        return {"deleted_files": 0, "pruned_dirs": 0}
+
     deleted_files = 0
     pruned_dirs = 0
+    root_prefix = real_root.rstrip(os.sep) + os.sep
 
     # 1. Hapus direktori sampah / clutter / bocoran docker
-    for root, dirs, _ in os.walk(dir_path, topdown=False):
+    for root, dirs, _ in os.walk(real_root, topdown=False, followlinks=False):
         for d in list(dirs):
             dp = os.path.join(root, d)
-            if d in _HARVEST_EXCLUDE or d.startswith(".tmp_") or d == "__MACOSX":
+            if not (
+                d in _HARVEST_EXCLUDE or d.startswith(".tmp_") or d == "__MACOSX"
+            ):
+                continue
+            # Jangan pernah menembus symlink: cukup hapus link-nya saja.
+            if os.path.islink(dp):
                 try:
-                    shutil.rmtree(dp, ignore_errors=True)
+                    os.unlink(dp)
                     pruned_dirs += 1
                 except OSError:
                     pass
+                continue
+            # Abaikan mount point (mis. FUSE rclone) agar tidak menyapu
+            # isi filesystem lain yang kebetulan ter-mount di proyek.
+            if os.path.ismount(dp):
+                continue
+            resolved = os.path.realpath(dp)
+            if resolved == real_root or not resolved.startswith(root_prefix):
+                continue
+            try:
+                shutil.rmtree(dp)
+                pruned_dirs += 1
+            except OSError:
+                pass
 
     # 2. Hapus file sampah (patterns & debug logs)
-    for root, _, files in os.walk(dir_path, topdown=False):
+    for root, _, files in os.walk(real_root, topdown=False, followlinks=False):
         for f in files:
             fp = os.path.join(root, f)
             low_f = f.lower()
@@ -261,8 +352,10 @@ def sanitize_project_directory(dir_path: str) -> dict[str, int]:
                     pass
 
     # 3. Pangkas habis seluruh folder kosong secara rekursif (bottom-up)
-    for root, _dirs, _ in os.walk(dir_path, topdown=False):
-        if os.path.abspath(root) == os.path.abspath(dir_path):
+    for root, _dirs, _ in os.walk(real_root, topdown=False, followlinks=False):
+        if os.path.realpath(root) == real_root:
+            continue
+        if os.path.islink(root) or os.path.ismount(root):
             continue
         try:
             if not os.listdir(root):

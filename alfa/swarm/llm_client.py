@@ -4,6 +4,7 @@ Supports Gemini (with automatic function calling) and OpenAI-compatible provider
 """
 
 import asyncio
+import json
 import logging
 import os
 import sqlite3
@@ -333,32 +334,162 @@ async def _generate_with_gemini(
                 cfg_kw["thinking_config"] = types.ThinkingConfig(
                     thinking_budget=thinking_budget
                 )
-            if tools:
-                cfg_kw["tools"] = list(tools)
-            try:
-                response = await asyncio.wait_for(
-                    client.aio.models.generate_content(
+
+            active_tools = list(tools) if tools else None
+            manual_tools = False
+            if active_tools:
+                afc_cls = getattr(types, "AutomaticFunctionCallingConfig", None)
+                part_cls = getattr(types, "Part", None)
+                content_cls = getattr(types, "Content", None)
+                func_resp_cls = getattr(types, "FunctionResponse", None)
+                from_text = (
+                    getattr(part_cls, "from_text", None)
+                    if part_cls is not None
+                    else None
+                )
+                if (
+                    afc_cls is None
+                    or part_cls is None
+                    or content_cls is None
+                    or func_resp_cls is None
+                    or from_text is None
+                ):
+                    # Fail-closed: tanpa tipe AFC manual, tools tidak dikirim
+                    # sama sekali agar SDK tidak mengeksekusi function call
+                    # otomatis tanpa approval gate.
+                    logger.warning(
+                        "[gemini] tipe AFC manual tidak tersedia; tools "
+                        "dinonaktifkan untuk model '%s' (fail-closed).",
+                        m,
+                    )
+                    active_tools = None
+                else:
+                    manual_tools = True
+
+            if active_tools and manual_tools:
+                cfg_kw["tools"] = active_tools
+                cfg_kw["automatic_function_calling"] = (
+                    types.AutomaticFunctionCallingConfig(disable=True)
+                )
+                contents: Any = [
+                    types.Content(
+                        role="user",
+                        parts=[types.Part.from_text(text=prompt)],
+                    )
+                ]
+            else:
+                contents = prompt
+
+            max_rounds = 8 if (active_tools and manual_tools) else 1
+            response = None
+            for round_idx in range(max_rounds):
+                try:
+                    response = await asyncio.wait_for(
+                        client.aio.models.generate_content(
+                            model=m,
+                            contents=contents,
+                            config=types.GenerateContentConfig(**cfg_kw),
+                        ),
+                        timeout=timeout_s,
+                    )
+                except TimeoutError:
+                    last_err = TimeoutError(
+                        f"[gemini] HARD DEADLINE {timeout_s}s terlampaui untuk model '{m}'"
+                    )
+                    logger.warning(f"{last_err}. Trying next fallback...")
+                    response = None
+                    break
+                if not (active_tools and manual_tools):
+                    break
+                if response:
+                    token_usage.from_gemini_response(
+                        response,
                         model=m,
-                        contents=prompt,
-                        config=types.GenerateContentConfig(**cfg_kw),
-                    ),
-                    timeout=timeout_s,
+                        key_id=key_id,
+                        key_label=key_label or f"agent:{agent_name}",
+                        context=context,
+                    )
+                fcs = (
+                    getattr(response, "function_calls", None) if response else None
                 )
-            except TimeoutError:
-                last_err = TimeoutError(
-                    f"[gemini] HARD DEADLINE {timeout_s}s terlampaui untuk model '{m}'"
-                )
-                logger.warning(f"{last_err}. Trying next fallback...")
+                if not fcs:
+                    break
+
+                from alfa.core.brain.agentic import _resolve_tool_outcome
+                from alfa.core.tuning import max_tool_output, truncate_middle
+
+                fr_parts = []
+                for fc in fcs:
+                    fc_name = str(getattr(fc, "name", "") or "")
+                    raw_args = getattr(fc, "args", None) or {}
+                    if isinstance(raw_args, str):
+                        try:
+                            raw_args = json.loads(raw_args)
+                        except (ValueError, TypeError):
+                            raw_args = {}
+                    try:
+                        args_dict = dict(raw_args)
+                    except (TypeError, ValueError):
+                        args_dict = {}
+                    args_json = json.dumps(
+                        args_dict, ensure_ascii=False, default=str
+                    )
+                    try:
+                        out = await _resolve_tool_outcome(
+                            swarm_headless_gate, fc_name, args_json
+                        )
+                    except Exception as tool_err:  # noqa: BLE001 - fail-closed
+                        out = f"[ERROR eksekusi tool] {tool_err}"
+                    logger.info(
+                        "Agen '%s' memanggil tool %s -> %s",
+                        agent_name,
+                        fc_name,
+                        str(out)[:120],
+                    )
+                    fr_kwargs: dict[str, Any] = {
+                        "name": fc_name,
+                        "response": {
+                            "result": truncate_middle(
+                                str(out), max_tool_output()
+                            )
+                        },
+                    }
+                    fc_id = getattr(fc, "id", None)
+                    if fc_id:
+                        fr_kwargs["id"] = fc_id
+                    fr_parts.append(
+                        types.Part(
+                            function_response=types.FunctionResponse(**fr_kwargs)
+                        )
+                    )
+                # Semua function response dikirim dalam satu Content.
+                contents.append(types.Content(role="user", parts=fr_parts))
+                if round_idx == max_rounds - 1:
+                    logger.warning(
+                        "[gemini] batas %d putaran function call tercapai "
+                        "untuk model '%s'.",
+                        max_rounds,
+                        m,
+                    )
+            if response is None:
                 continue
-            if response and response.text:
-                token_usage.from_gemini_response(
-                    response,
-                    model=m,
-                    key_id=key_id,
-                    key_label=key_label or f"agent:{agent_name}",
-                    context=context,
-                )
-                return str(response.text).strip()
+            if active_tools and manual_tools:
+                try:
+                    resp_text = response.text or ""
+                except (AttributeError, IndexError, TypeError, ValueError):
+                    resp_text = ""
+            else:
+                resp_text = response.text if response else ""
+            if resp_text:
+                if not (active_tools and manual_tools):
+                    token_usage.from_gemini_response(
+                        response,
+                        model=m,
+                        key_id=key_id,
+                        key_label=key_label or f"agent:{agent_name}",
+                        context=context,
+                    )
+                return str(resp_text).strip()
         except Exception as e:  # noqa: BLE001 - SDK provider bisa raise apa pun
             last_err = e
             _mark_model_exhausted(m, e)

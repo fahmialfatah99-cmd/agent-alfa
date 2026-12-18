@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
 
 from alfa.core import database
+from alfa.core.perm import make_headless_gate
 from alfa.dashboard.common import REPO_ROOT, get_primary_user_id, safe_int
 from alfa.dashboard.routes.auth import require_admin
 
@@ -50,7 +51,10 @@ async def run_pipeline_endpoint(pid: str, request: Request):
                 overrides = body.get("vars") or {}
         except (ValueError, TypeError, RuntimeError):
             pass
-        result = await asyncio.wait_for(pl.run_pipeline(pid, overrides), timeout=600)
+        gate = make_headless_gate(get_primary_user_id(request))
+        result = await asyncio.wait_for(
+            pl.run_pipeline(pid, overrides, approval_gate=gate), timeout=600
+        )
         return result
     except FileNotFoundError:
         raise HTTPException(
@@ -105,7 +109,10 @@ async def pipeline_webhook_endpoint(pid: str, request: Request):
     except (ValueError, TypeError, RuntimeError):
         payload = {}
     overrides = {"payload": payload if isinstance(payload, dict) else {"raw": payload}}
-    result = await asyncio.wait_for(pl.run_pipeline(pid, overrides), timeout=600)
+    gate = make_headless_gate(get_primary_user_id(request))
+    result = await asyncio.wait_for(
+        pl.run_pipeline(pid, overrides, approval_gate=gate), timeout=600
+    )
     return {
         k: result[k]
         for k in ("pipeline", "status", "duration_ms", "outputs")

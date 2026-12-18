@@ -205,7 +205,9 @@ async def test_mode_commands_full_suite(monkeypatch: pytest.MonkeyPatch) -> None
         },
     )
 
-    async def _fake_run_pipe(pid: str, overrides: Any = None) -> dict[str, Any]:
+    async def _fake_run_pipe(
+        pid: str, overrides: Any = None, **kwargs: Any
+    ) -> dict[str, Any]:
         return {"status": "success", "trace": [{"status": "ok"}]}
 
     monkeypatch.setattr(pipe_eng, "run_pipeline", _fake_run_pipe)

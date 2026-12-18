@@ -624,9 +624,10 @@ def test_pipelines_list_get(client, pl, monkeypatch):
 def test_pipeline_run(client, pl, monkeypatch):
     seen = {}
 
-    async def fake_run(pid, overrides):
+    async def fake_run(pid, overrides, **kwargs):
         seen["pid"] = pid
         seen["overrides"] = overrides
+        seen["gate"] = kwargs.get("approval_gate")
         return {"status": "success"}
 
     monkeypatch.setattr(pl, "run_pipeline", fake_run)
@@ -634,7 +635,9 @@ def test_pipeline_run(client, pl, monkeypatch):
         "/api/pipelines/a/run", json={"vars": {"x": 1}}
     ).json()
     assert out["status"] == "success"
-    assert seen == {"pid": "a", "overrides": {"x": 1}}
+    assert seen["pid"] == "a"
+    assert seen["overrides"] == {"x": 1}
+    assert seen["gate"] is not None
 
     monkeypatch.setattr(
         pl, "run_pipeline", AsyncMock(side_effect=FileNotFoundError)

@@ -32,7 +32,8 @@ ALLOWED_BINARIES: frozenset[str] = frozenset(
         # inspeksi
         "ls", "cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep",
         "rg", "ag", "find", "fd", "tree", "wc", "file", "stat", "du", "df",
-        "pwd", "echo", "printf", "date", "whoami", "id", "hostname", "uname",
+        "pwd", "echo", "printf", "true", "false", "date", "whoami", "id",
+        "hostname", "uname",
         "which", "type", "env", "printenv", "realpath", "basename", "dirname",
         "readlink", "seq", "sleep", "diff", "cmp", "md5sum", "sha256sum",
         "sort", "uniq", "cut", "tr", "jq", "yq", "column", "nl", "tac",
